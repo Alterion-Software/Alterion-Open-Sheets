@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>                 <string>Alterion Open Sheets</string>
+  <key>CFBundleDisplayName</key>          <string>Alterion Open Sheets</string>
+  <key>CFBundleIdentifier</key>           <string>com.alterion.opensheets</string>
+  <key>CFBundleExecutable</key>           <string>alterion-open-sheets</string>
+  <key>CFBundleIconFile</key>             <string>AppIcon</string>
+  <key>CFBundlePackageType</key>          <string>APPL</string>
+  <key>CFBundleShortVersionString</key>   <string>__VERSION__</string>
+  <key>CFBundleVersion</key>              <string>__BUILD__</string>
+  <key>LSMinimumSystemVersion</key>       <string>10.15</string>
+  <key>NSHighResolutionCapable</key>      <true/>
+  <key>LSApplicationCategoryType</key>    <string>public.app-category.productivity</string>
+
+  <!-- The spreadsheets this opens, the same list the Linux desktop entry and
+       the Windows installer give. Every type is a system one, so nothing is
+       declared here, only claimed.
+
+       LSHandlerRank is Alternate throughout: the application appears under
+       "Open With" for each type and never takes the default from whatever the
+       person already uses. To choose it, Get Info on a file, pick it under
+       "Open with" and press "Change All".
+
+       .xls is a Viewer: it opens, and saving writes one of the other formats. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>         <string>Excel Workbook</string>
+      <key>CFBundleTypeRole</key>         <string>Editor</string>
+      <key>LSHandlerRank</key>            <string>Alternate</string>
+      <key>CFBundleTypeIconFile</key>     <string>DocumentIcon</string>
+      <key>LSItemContentTypes</key>
+      <array><string>org.openxmlformats.spreadsheetml.sheet</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>         <string>Excel 97-2003 Workbook</string>
+      <key>CFBundleTypeRole</key>         <string>Viewer</string>
+      <key>LSHandlerRank</key>            <string>Alternate</string>
+      <key>CFBundleTypeIconFile</key>     <string>DocumentIcon</string>
+      <key>LSItemContentTypes</key>
+      <array><string>com.microsoft.excel.xls</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>         <string>OpenDocument Spreadsheet</string>
+      <key>CFBundleTypeRole</key>         <string>Editor</string>
+      <key>LSHandlerRank</key>            <string>Alternate</string>
+      <key>CFBundleTypeIconFile</key>     <string>DocumentIcon</string>
+      <key>LSItemContentTypes</key>
+      <array><string>org.oasis-open.opendocument.spreadsheet</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>         <string>Comma Separated Values</string>
+      <key>CFBundleTypeRole</key>         <string>Editor</string>
+      <key>LSHandlerRank</key>            <string>Alternate</string>
+      <key>CFBundleTypeIconFile</key>     <string>DocumentIcon</string>
+      <key>LSItemContentTypes</key>
+      <array><string>public.comma-separated-values-text</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>         <string>Tab Separated Values</string>
+      <key>CFBundleTypeRole</key>         <string>Editor</string>
+      <key>LSHandlerRank</key>            <string>Alternate</string>
+      <key>CFBundleTypeIconFile</key>     <string>DocumentIcon</string>
+      <key>LSItemContentTypes</key>
+      <array><string>public.tab-separated-values-text</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

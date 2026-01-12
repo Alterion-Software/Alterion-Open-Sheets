@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="52" fill="#0d1a1a"/>
+  <rect x="26" y="26" width="204" height="204" rx="34" fill="none" stroke="#1d2b2b" stroke-width="2"/>
+  <!-- A sheet of cells: a header row, a row-number column, a grid, and one
+       selected cell with its fill handle. Equal cells on purpose, which is
+       what tells this mark apart from the word processor's ragged lines. -->
+  <rect x="58" y="58" width="140" height="140" rx="12" fill="#cfe3e3"/>
+  <!-- Header row and row-number column, squared off where they meet the grid. -->
+  <path d="M70 58h116a12 12 0 0 1 12 12v20H58V70a12 12 0 0 1 12-12z" fill="#8fb6b6"/>
+  <path d="M58 90h30v108H70a12 12 0 0 1-12-12z" fill="#a9cbcb"/>
+  <!-- Grid lines. -->
+  <g stroke="#0d1a1a" stroke-width="4" stroke-linecap="square">
+    <line x1="88" y1="62" x2="88" y2="194"/>
+    <line x1="125" y1="62" x2="125" y2="194"/>
+    <line x1="162" y1="62" x2="162" y2="194"/>
+    <line x1="62" y1="90" x2="194" y2="90"/>
+    <line x1="62" y1="117" x2="194" y2="117"/>
+    <line x1="62" y1="144" x2="194" y2="144"/>
+    <line x1="62" y1="171" x2="194" y2="171"/>
+  </g>
+  <!-- The selected cell and its fill handle. -->
+  <rect x="125" y="117" width="37" height="27" fill="none" stroke="#0d1a1a" stroke-width="7"/>
+  <rect x="155" y="137" width="14" height="14" fill="#0d1a1a" stroke="#cfe3e3" stroke-width="3"/>
+</svg>

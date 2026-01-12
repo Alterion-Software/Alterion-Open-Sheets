@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = ["crates/aos-core", "crates/aos-app", "crates/aos-launcher"]
+
+[workspace.package]
+version = "0.1.0-alpha"
+edition = "2024"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# A development build of this application is not a development build of the
+# toolkit it runs on. gpui lays the window out, shapes the text and paints it,
+# every frame, and none of that is our code. So dependencies are optimised and
+# our own crates are not, which keeps the edit-build-run loop honest.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.dev]
+opt-level = 0
+# Line tables rather than full debug info: enough for a backtrace that names a
+# file and a line.
+debug = 1
+
+# The formula engine and the grid are hot loops, and the tests that hold them
+# to a million rows run in the test profile.
+[profile.test]
+opt-level = 1
+
+# gpui 0.3.0 needs nightly: `str::trim_prefix` in gpui-macros and `mem::DropGuard`
+# in gpui, both unstable on stable rustc (rust-lang/rust#142312, #144426). The
+# patched copies live once, in the shell every Alterion application is built
+# on, beside this repository. Drop this when a release stops needing it.
+[patch.crates-io]
+gpui-macros = { path = "../alterion-open-app-shell/vendor/gpui-macros" }
+gpui = { path = "../alterion-open-app-shell/vendor/gpui" }
+gpui_platform_linux = { path = "../alterion-open-app-shell/vendor/gpui_platform_linux" }

@@ -1,0 +1,39 @@
+[package]
+name = "aos-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The workbook, formula engine and file formats behind Alterion Open Sheets."
+
+[dependencies]
+# Protection (WP9): sheet and workbook passwords are SHA-512 hashes with a
+# salt and a spin count, written base64; a workbook encrypted with a password
+# is an OLE compound file holding the .xlsx encrypted with AES (ECMA-376
+# Agile encryption), as in Open Docs.
+aes = "0.9"
+base64 = "0.22"
+cbc = { version = "0.2", features = ["alloc"] }
+cfb = "0.16"
+getrandom = "0.3"
+sha2 = "0.11"
+# .xls and .ods are read through calamine. It gives values and formulas but
+# not styles, which is why .xlsx has its own reader in `io::xlsx_read`.
+calamine = "0.39"
+chrono.workspace = true
+# Legacy code pages of .csv files (Shift_JIS, GBK, Windows-1252).
+# calamine already depends on it, so the build carries one copy.
+encoding_rs = "0.8"
+# PDF content streams are deflated, which keeps a printed workbook small.
+flate2 = "1.1.9"
+pdf-writer = "0.15.0"
+# The same quick-xml calamine already pulls in, so the build carries one copy.
+quick-xml = "0.42"
+rust_xlsxwriter = "0.102"
+serde.workspace = true
+# The .xlsx and .ods containers. Deflate only: both formats use nothing else,
+# and every extra codec is another decompressor reading files somebody was sent.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+# The hand-written HMAC in protect/crypt.rs is checked against this crate.
+hmac = "0.13"

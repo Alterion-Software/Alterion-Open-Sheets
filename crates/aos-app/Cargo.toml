@@ -1,0 +1,36 @@
+[package]
+name = "aos-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The crate keeps its short name so `cargo run -p aos-app` still works, but the
+# binary is named for the product: a process list shows the executable's name,
+# and "aos-app" tells nobody what is running.
+[[bin]]
+name = "alterion-open-sheets"
+path = "src/main.rs"
+
+[dependencies]
+# The shared base of the Alterion applications: window chrome, theme, icons,
+# controls, the ribbon and File menu frames, the account, updates, handoff,
+# recovery, settings and the launcher. Beside this repository, by path.
+alterion-open-app-shell = { path = "../../../alterion-open-app-shell/crates/alterion-open-app-shell" }
+aos-core = { version = "0.1.0-alpha", path = "../aos-core" }
+# The clipboard's HTML flavour (a copy's looks, for Excel, LibreOffice, Google
+# Sheets and browsers), which gpui's clipboard does not carry. Its image
+# support is left out.
+arboard = { version = "3.7", default-features = false }
+chrono.workspace = true
+serde_json.workspace = true
+# The interface. Raw gpui, vendored and patched in the workspace manifest so
+# it builds on stable; see `src/ARCHITECTURE.md` for how the crate uses it.
+gpui = "0.3.0"
+# `wayland` and `x11` are off by default, and without either one gpui
+# quietly falls back to its headless backend: the process runs and no window
+# ever appears. Windows and macOS need no feature here; their backends come
+# with the target.
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+sha2 = "0.11.0"
+# Reading a release tarball.
+flate2 = "1.1"

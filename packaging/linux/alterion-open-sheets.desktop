@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Alterion Open Sheets
+GenericName=Spreadsheet
+Comment=Work with spreadsheets, and open the ones Excel wrote
+# The launcher, not the editor: it shows the splash, checks for an update,
+# then starts the editor with the same files and fades once its window is
+# ready. The editor's window is still the one with this class, below.
+Exec=alterion-sheets-launcher %F
+Icon=alterion-open-sheets
+Terminal=false
+Categories=Office;Spreadsheet;
+# The files this opens. None of them is its own: every one already belongs to
+# whatever the person has chosen to open it with, and appearing in "Open with"
+# is the whole of what this application is entitled to ask for. Nothing here
+# or in install.sh makes it the default. To choose it, use the file manager's
+# "Open with" and tick "always", or for example:
+#   xdg-mime default alterion-open-sheets.desktop text/csv
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;
+Keywords=sheet;excel;calc;workbook;table;xlsx;xls;ods;csv;tsv;
+StartupNotify=true
+StartupWMClass=alterion-open-sheets

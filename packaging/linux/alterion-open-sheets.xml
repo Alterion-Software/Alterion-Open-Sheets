@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- Every type here is a standard one that shared-mime-info already
+       defines. Nothing is redefined: no comment, no icon, no magic. This only
+       makes sure the extensions are known on a minimal system whose MIME
+       database lacks them, so the desktop entry's MimeType line has something
+       to match. update-mime-database merges these globs into the existing
+       definitions rather than replacing them.
+
+       No icon element on purpose. A spreadsheet in a folder keeps the icon the
+       person's theme gives it; this application does not take that over. -->
+  <mime-type type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <glob pattern="*.xlsx"/>
+  </mime-type>
+  <mime-type type="application/vnd.ms-excel">
+    <glob pattern="*.xls"/>
+  </mime-type>
+  <mime-type type="application/vnd.oasis.opendocument.spreadsheet">
+    <glob pattern="*.ods"/>
+  </mime-type>
+  <mime-type type="text/csv">
+    <glob pattern="*.csv"/>
+  </mime-type>
+  <mime-type type="text/tab-separated-values">
+    <glob pattern="*.tsv"/>
+  </mime-type>
+</mime-info>

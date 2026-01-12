@@ -1,0 +1,58 @@
+# Maintainer: Chace Berry <chaceberry686@gmail.com>
+pkgname=alterion-open-sheets
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Free spreadsheet that reads and writes Excel's .xlsx, and opens .xls, .ods, .csv and .tsv"
+arch=('x86_64' 'aarch64')
+url="https://gitlab.com/alterion-software/alterion-open-sheets"
+license=('Apache-2.0')
+depends=('libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'fontconfig' 'wayland' 'gcc-libs' 'glibc')
+makedepends=('cargo' 'pkgconf')
+options=('!lto')
+
+# An Arch pkgver may not contain a hyphen, so the pre-release suffix is dropped
+# here and put back when naming the upstream tag. Cargo.toml says
+# 0.1.0-alpha, this says 0.1.0, and the tag below reunites them.
+_tag="v${pkgver}-alpha"
+source=("$pkgname-$pkgver.tar.gz::$url/-/archive/$_tag/$pkgname-$_tag.tar.gz")
+# SKIP until the tag exists. Once it does: updpkgsums (or makepkg -g).
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$_tag"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$_tag"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  # Stable Rust is enough: the patched gpui it needs is vendored in vendor/.
+  cargo build --release --package aos-app --package aos-launcher
+}
+
+check() {
+  cd "$pkgname-$_tag"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo test --release --workspace
+}
+
+package() {
+  cd "$pkgname-$_tag"
+
+  install -Dm0755 target/release/alterion-open-sheets "$pkgdir/usr/bin/alterion-open-sheets"
+  install -Dm0755 target/release/alterion-sheets-launcher "$pkgdir/usr/bin/alterion-sheets-launcher"
+
+  install -Dm0644 "packaging/linux/$pkgname.desktop" \
+    "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm0644 "packaging/linux/$pkgname.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
+  install -Dm0644 packaging/linux/alterion-sheets-document.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/mimetypes/alterion-sheets-document.svg"
+  install -Dm0644 "packaging/linux/$pkgname.xml" \
+    "$pkgdir/usr/share/mime/packages/$pkgname.xml"
+
+  install -Dm0644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm0644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
