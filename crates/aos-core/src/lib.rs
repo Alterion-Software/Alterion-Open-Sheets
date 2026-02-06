@@ -67,12 +67,12 @@ pub mod table;
 pub mod templates;
 mod value;
 
-pub use addr::{CellRef, MAX_COLS, MAX_ROWS, Range, col_name};
+pub use addr::{CellRef, MAX_COLS, MAX_ROWS, Range, col_index, col_name};
 pub use book::{Book, BookParts, CellView, Clear, Clip, DefinedName, FindOptions, SheetMeta};
 pub use decor::{DataBar, Decoration};
 pub use io::{FileFormat, open, save};
 pub use numfmt::Formatted;
-pub use print::{PageCut, Paper, PrintSetup, export_pdf, page_size_pt, paginate};
+pub use print::{Margins, PageCut, PageGrid, Paper, PrintSetup, SheetPrint, export_pdf, export_pdf_named, page_grid, page_size_pt, paginate};
 pub use sheet::{AutoFilter, Axis, Cell, Sheet};
 pub use style::{Border, BorderStyle, Borders, HAlign, Rgb, Style, StyleId, VAlign, set_default_font};
 pub use value::{CellError, Value};

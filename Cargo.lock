@@ -161,8 +161,19 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 name = "alterion-fonts"
 version = "0.1.0"
 dependencies = [
+ "alterion-fs",
+ "alterion-web-ureq",
  "skrifa 0.42.1",
- "ureq",
+]
+
+[[package]]
+name = "alterion-fs"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-time",
 ]
 
 [[package]]
@@ -170,17 +181,36 @@ name = "alterion-open-app-shell"
 version = "0.1.0"
 dependencies = [
  "alterion-fonts",
+ "alterion-fs",
+ "alterion-web-ureq",
  "chrono",
  "flate2",
+ "getrandom 0.3.4",
  "gpui",
  "gpui_platform",
+ "js-sys",
  "log",
  "parley",
+ "pollster",
  "serde",
  "serde_json",
  "sha2",
  "unicode-segmentation",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "alterion-web-ureq"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
  "ureq",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

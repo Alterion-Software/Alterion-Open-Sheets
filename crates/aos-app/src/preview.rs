@@ -91,38 +91,23 @@ pub fn sheet_markup(book: &Book, width: f64, height: f64) -> String {
 
 // ---------------------------------------------------------- a printed page
 
-/// Points on paper per pixel of the grid: the grid is measured in pixels at
-/// 96 to the inch and a page in points at 72.
-const POINTS_PER_PIXEL: f32 = 0.75;
-
 /// One printed page as an element `width` pixels wide: the paper, the cells
-/// of `cut` with their text, and the gridlines when the setup prints them.
+/// of `cut` with their text, the gridlines when the setup prints them, and
+/// the header and footer. `number` and `total` are what `&P` and `&N` print.
 ///
-/// Laid out from the page cut the PDF writer is given and at the scale it is
-/// given, so a column that starts a new page in the print starts one here.
-pub fn page(book: &Book, cut: &PageCut, setup: &PrintSetup, width: f32) -> Div {
+/// Laid out from the same page grid the PDF writer draws (`page_grid`), so a
+/// column that starts a new page in the print starts one here, and print
+/// titles repeat here as they do on paper.
+pub fn page(book: &Book, cut: &PageCut, setup: &PrintSetup, width: f32, number: u32, total: u32) -> Div {
+    // Each sheet prints with its own setup; the Print page writes its
+    // choices back to the sheet, so this is what it shows too.
+    let own = aos_core::print::sheet_setup(book, usize::MAX, setup, cut.sheet);
+    let setup = &own;
     let (page_w, _) = aos_core::print::page_size_pt(setup);
     let factor = width / page_w;
     let height = page_height(setup, width);
-    let margin = setup.margin_pt * factor;
     let sheet = book.sheet(cut.sheet);
-    // Pixels in the grid to pixels on this picture of the page.
-    let scale = POINTS_PER_PIXEL * cut.scale * factor;
-
-    let mut lefts = Vec::new();
-    let mut x = margin;
-    for col in cut.cols.0..=cut.cols.1 {
-        lefts.push(x);
-        x += sheet.cols.size(col) * scale;
-    }
-    let right = x;
-    let mut tops = Vec::new();
-    let mut y = margin;
-    for row in cut.rows.0..=cut.rows.1 {
-        tops.push(y);
-        y += sheet.rows.size(row) * scale;
-    }
-    let bottom = y;
+    let grid = aos_core::print::page_grid(book, cut, setup);
 
     let line = |left: f32, top: f32, w: f32, h: f32| {
         div().absolute().left(px(left)).top(px(top)).w(px(w)).h(px(h)).bg(gpui::rgba(0x0000_0040))
@@ -135,53 +120,109 @@ pub fn page(book: &Book, cut: &PageCut, setup: &PrintSetup, width: f32) -> Div {
         .overflow_hidden()
         .bg(gpui::white())
         .text_color(gpui::black());
+    let cells_left = (grid.left + grid.head_w) * factor;
+    let cells_top = (grid.top + grid.head_h) * factor;
+    let right = grid.right * factor;
+    let bottom = grid.bottom * factor;
     if setup.gridlines {
-        for left in lefts.iter().copied().chain(std::iter::once(right)) {
-            paper = paper.child(line(left, margin, 0.5, bottom - margin));
+        for &(_, x, _) in &grid.cols {
+            paper = paper.child(line(x * factor, cells_top, 0.5, bottom - cells_top));
         }
-        for top in tops.iter().copied().chain(std::iter::once(bottom)) {
-            paper = paper.child(line(margin, top, right - margin, 0.5));
+        paper = paper.child(line(right, cells_top, 0.5, bottom - cells_top));
+        for &(_, y, _) in &grid.rows {
+            paper = paper.child(line(cells_left, y * factor, right - cells_left, 0.5));
+        }
+        paper = paper.child(line(cells_left, bottom, right - cells_left, 0.5));
+    }
+    if setup.headings {
+        let size = (9.0 * cut.scale * factor).max(1.0);
+        let label = |text: String, x: f32, y: f32, w: f32, h: f32| {
+            div()
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px(w))
+                .h(px(h))
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .text_size(px(size))
+                .bg(gpui::rgb(0xeeeeee))
+                .child(text)
+        };
+        for &(col, x, w) in &grid.cols {
+            paper = paper.child(label(aos_core::col_name(col), x * factor, grid.top * factor, w * factor, grid.head_h * factor));
+        }
+        for &(row, y, h) in &grid.rows {
+            paper = paper.child(label((row + 1).to_string(), grid.left * factor, y * factor, grid.head_w * factor, h * factor));
         }
     }
 
-    let range = Range::new(CellRef::new(cut.rows.0, cut.cols.0), CellRef::new(cut.rows.1, cut.cols.1));
-    for (at, _) in sheet.cells_in(range) {
-        let view = book.view(cut.sheet, at);
-        if view.text.is_empty() {
-            continue;
+    for &(row, y, h) in &grid.rows {
+        for &(col, x, w) in &grid.cols {
+            let at = CellRef::new(row, col);
+            let view = book.view(cut.sheet, at);
+            if view.text.is_empty() {
+                continue;
+            }
+            let (left, top, w, h) = (x * factor, y * factor, w * factor, h * factor);
+            if w <= 0.0 || h <= 0.0 {
+                continue;
+            }
+            let size = (view.style.points() * cut.scale * factor).max(1.0);
+            let colour = view.color.map(|rgb| gpui::rgb(rgb).into()).unwrap_or(gpui::black());
+            let cell = div()
+                .absolute()
+                .left(px(left + 1.0))
+                .top(px(top))
+                .w(px((w - 2.0).max(0.0)))
+                .h(px(h))
+                .flex()
+                .items_end()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_size(px(size))
+                .line_height(px(h))
+                .text_color(colour)
+                .when(view.style.bold, |d| d.font_weight(FontWeight::BOLD))
+                .when(view.style.italic, |d| d.italic())
+                .when(view.style.underline, |d| d.underline());
+            let cell = match view.align {
+                HAlign::Right => cell.justify_end(),
+                HAlign::Center | HAlign::CenterAcross => cell.justify_center(),
+                _ => cell,
+            };
+            paper = paper.child(cell.child(view.text.clone()));
         }
-        let row = (at.row - cut.rows.0) as usize;
-        let col = (at.col - cut.cols.0) as usize;
-        let (Some(&left), Some(&top)) = (lefts.get(col), tops.get(row)) else { continue };
-        let w = sheet.cols.size(at.col) * scale;
-        let h = sheet.rows.size(at.row) * scale;
-        if w <= 0.0 || h <= 0.0 {
-            continue;
-        }
-        let size = (view.style.points() * cut.scale * factor).max(1.0);
-        let colour = view.color.map(|rgb| gpui::rgb(rgb).into()).unwrap_or(gpui::black());
-        let cell = div()
+    }
+
+    let fields = aos_core::print::HeaderFields::now(number, total, &sheet.name, "");
+    let band = |code: &str, top: f32| {
+        let parts = aos_core::print::header_sections(code, &fields);
+        let size = (10.0 * factor).max(1.0);
+        let left = setup.margins.left * 72.0 * factor;
+        let w = width - left - setup.margins.right * 72.0 * factor;
+        div()
             .absolute()
-            .left(px(left + 1.0))
+            .left(px(left))
             .top(px(top))
-            .w(px((w - 2.0).max(0.0)))
-            .h(px(h))
+            .w(px(w))
+            .h(px(size * 1.4))
             .flex()
-            .items_end()
-            .overflow_hidden()
-            .whitespace_nowrap()
+            .justify_between()
             .text_size(px(size))
-            .line_height(px(h))
-            .text_color(colour)
-            .when(view.style.bold, |d| d.font_weight(FontWeight::BOLD))
-            .when(view.style.italic, |d| d.italic())
-            .when(view.style.underline, |d| d.underline());
-        let cell = match view.align {
-            HAlign::Right => cell.justify_end(),
-            HAlign::Center | HAlign::CenterAcross => cell.justify_center(),
-            _ => cell,
-        };
-        paper = paper.child(cell.child(view.text.clone()));
+            .whitespace_nowrap()
+            .child(div().flex_1().child(parts[0].clone()))
+            .child(div().flex_1().flex().justify_center().child(parts[1].clone()))
+            .child(div().flex_1().flex().justify_end().child(parts[2].clone()))
+    };
+    if !sheet.print.header.is_empty() {
+        paper = paper.child(band(&sheet.print.header, setup.margins.header * 72.0 * factor));
+    }
+    if !sheet.print.footer.is_empty() {
+        let size = (10.0 * factor).max(1.0);
+        paper = paper.child(band(&sheet.print.footer, height - setup.margins.footer * 72.0 * factor - size * 1.4));
     }
     paper
 }

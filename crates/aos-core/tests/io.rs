@@ -224,7 +224,7 @@ fn printing() {
     assert!(pages.len() >= 6, "{}", pages.len());
     assert_eq!(pages[0].rows.0, 0);
     assert_eq!(pages[1].cols, pages[0].cols);
-    let fit = aos_core::paginate(&big, 0, &PrintSetup { fit_width: true, ..setup.clone() });
+    let fit = aos_core::paginate(&big, 0, &PrintSetup { fit: Some((1, 0)), ..setup.clone() });
     assert!(fit.iter().all(|p| p.cols == (0, 11)));
     assert!(fit[0].scale < 1.0);
     let area = aos_core::paginate(&big, 0, &PrintSetup { area: Some(rng("B2:C3")), ..setup.clone() });

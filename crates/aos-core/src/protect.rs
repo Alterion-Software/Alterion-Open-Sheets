@@ -670,7 +670,7 @@ pub fn seal(book: &Book, package: Vec<u8>) -> Result<Vec<u8>, String> {
 // ----------------------------------------------------------------- xlsx
 
 /// Where an element starts and ends in a part, by its unprefixed name.
-fn span(xml: &str, name: &str) -> Option<(usize, usize)> {
+pub(crate) fn span(xml: &str, name: &str) -> Option<(usize, usize)> {
     let open = format!("<{name}");
     let mut from = 0;
     let a = loop {
@@ -690,7 +690,7 @@ fn span(xml: &str, name: &str) -> Option<(usize, usize)> {
 }
 
 /// The element called `name`, parsed, when the part has one.
-fn element(xml: &str, name: &str) -> Option<Node> {
+pub(crate) fn element(xml: &str, name: &str) -> Option<Node> {
     let (a, b) = span(xml, name)?;
     tree(&xml[a..b]).ok()
 }

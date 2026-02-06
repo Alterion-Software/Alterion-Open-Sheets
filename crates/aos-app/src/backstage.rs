@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use aos_core::print::{PageCut, Paper, PrintSetup};
+use aos_core::print::{Margins, PageCut, Paper, PrintSetup};
 use alterion_shell::backstage::{
     About, AttributionGroup, Typed, confirmation, ending_with, field, field_row, fill, hint, info_alert, info_card,
     kilobytes, labelled, link_button, opt_aside, opt_check, opt_head, opt_note, plural, read_only, sep, setting,
@@ -205,32 +205,29 @@ fn template_count(cells: usize) -> String {
 
 // ----------------------------------------------------------- printing
 
-/// Uniform margins as Excel's Margins menu names them, in points.
-const MARGINS: [(&str, f32); 3] = [("Normal", 54.0), ("Narrow", 18.0), ("Wide", 72.0)];
+/// Excel's Margins menu: its presets, kept in `aos_core::print::Margins`.
+const MARGINS: [(&str, Margins); 3] = Margins::PRESETS;
 
 /// The preset these margins are, if they are one.
-fn margin_name(margin_pt: f32) -> Option<&'static str> {
-    MARGINS.iter().find(|(_, pt)| (pt - margin_pt).abs() < 0.05).map(|(name, _)| *name)
+fn margin_name(margins: &Margins) -> Option<&'static str> {
+    margins.preset_name()
 }
 
-/// The papers offered, by the name the menu shows.
-const PAPER_NAMES: [&str; 3] = ["Letter", "A4", "Legal"];
-
 fn paper_label(paper: &Paper) -> &'static str {
-    match paper {
-        Paper::Letter => "Letter",
-        Paper::A4 => "A4",
-        Paper::Legal => "Legal",
-    }
+    paper.name()
 }
 
 fn paper_named(label: &str) -> Paper {
-    match label {
-        "A4" => Paper::A4,
-        "Legal" => Paper::Legal,
-        _ => Paper::Letter,
-    }
+    Paper::named(label).unwrap_or_default()
 }
+
+/// The scaling choices of the Print page, with the fit they set.
+const SCALINGS: [(&str, Option<(u32, u32)>); 4] = [
+    ("No Scaling", None),
+    ("Fit Sheet on One Page", Some((1, 1))),
+    ("Fit All Columns on One Page", Some((1, 0))),
+    ("Fit All Rows on One Page", Some((0, 1))),
+];
 
 /// What a print covers, as Excel's first Print setting asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -615,7 +612,12 @@ impl Backstage {
         // Appended rather than set with `with_extension`, so a workbook named
         // "Budget 2.1" does not lose the ".1".
         let target = format!("{}.pdf", self.base_name(cx).display());
-        self.print.setup = PrintSetup::default();
+        // The Print page starts from the sheet's own page setup, as Excel's
+        // does, and writes what is changed here back to the sheet.
+        self.print.setup = {
+            let s = self.state().read(cx);
+            s.book.sheet(s.sheet).print.setup.clone()
+        };
         self.print.scope = Scope::ActiveSheet;
         self.print.queues = None;
         self.print.chosen = None;
@@ -1015,9 +1017,11 @@ impl Backstage {
 
     /// Carry the scope into the setup: the area to print, or every sheet.
     fn apply_scope(&mut self, cx: &App) {
-        let selection = self.state().read(cx).selection.current();
+        let s = self.state().read(cx);
+        let selection = s.selection.current();
+        let kept = s.book.sheet(s.sheet).print.setup.area;
         self.print.setup.all_sheets = self.print.scope == Scope::Workbook;
-        self.print.setup.area = (self.print.scope == Scope::Selection).then_some(selection);
+        self.print.setup.area = if self.print.scope == Scope::Selection { Some(selection) } else { kept };
     }
 
     /// The pages at the current settings, cut now if anything changed.
@@ -1039,7 +1043,21 @@ impl Backstage {
 
     /// Change a print setting, and cut the pages again.
     fn change_setup(&mut self, change: impl FnOnce(&mut PrintState), cx: &mut Context<Self>) {
+        let before = self.print.setup.clone();
         change(&mut self.print);
+        if self.print.setup != before {
+            // Paper, orientation, margins and scaling belong to the sheet, so
+            // a choice made here is still there next time and is saved.
+            let mut kept = self.print.setup.clone();
+            kept.all_sheets = false;
+            self.state().clone().update(cx, |s, _| {
+                let sheet = s.sheet;
+                s.book.edit_meta(sheet, |m| {
+                    kept.area = m.print.setup.area;
+                    m.print.setup = kept;
+                });
+            });
+        }
         self.print.cuts = None;
         self.print.current = 0;
         cx.notify();
@@ -1088,7 +1106,7 @@ impl Backstage {
         self.apply_scope(cx);
         let (bytes, title) = {
             let s = self.shared.state.read(cx);
-            (aos_core::print::export_pdf(&s.book, s.sheet, &self.print.setup), s.name())
+            (aos_core::print::export_pdf_named(&s.book, s.sheet, &self.print.setup, &s.name()), s.name())
         };
         let copies = self.print.copies;
         let target = PathBuf::from(self.fields.pdf_target.read(cx).text().trim().to_string());
@@ -1197,13 +1215,18 @@ impl Backstage {
         let paper = this.clone();
         let turn = this.clone();
         let margins = this.clone();
-        let margin_value = margin_name(setup.margin_pt).map(str::to_string).unwrap_or_else(|| "Custom".to_string());
+        let scaling = this.clone();
+        let margin_value = margin_name(&setup.margins).map(str::to_string).unwrap_or_else(|| "Custom".to_string());
         let mut margin_choices: Vec<Choice> = MARGINS
             .iter()
-            .map(|(name, pt)| Choice::new(*name, format!("{name} ({:.2} in)", pt / 72.0)))
+            .map(|(name, m)| Choice::new(*name, format!("{name} (left {:.2} in, top {:.2} in)", m.left, m.top)))
             .collect();
-        if margin_name(setup.margin_pt).is_none() {
-            margin_choices.push(Choice::new("Custom", format!("Custom ({} pt)", setup.margin_pt)));
+        if margin_name(&setup.margins).is_none() {
+            margin_choices.push(Choice::new("Custom", "Custom (set in Page Setup)"));
+        }
+        let mut scaling_choices: Vec<Choice> = SCALINGS.iter().map(|(name, _)| Choice::plain(*name)).collect();
+        if setup.scaling_name() == "Custom Scaling" {
+            scaling_choices.push(Choice::plain("Custom Scaling"));
         }
         let check = |id: &'static str, label: &'static str, on: bool, flip: fn(&mut PrintSetup)| {
             let this = this.clone();
@@ -1259,7 +1282,7 @@ impl Backstage {
                 Select::new(
                     "print-paper",
                     paper_label(&setup.paper),
-                    PAPER_NAMES.iter().map(|name| Choice::plain(*name)).collect(),
+                    Paper::ALL.iter().map(|p| Choice::plain(p.name())).collect(),
                 )
                 .on_change(move |value, _, cx| {
                     let picked = value.to_string();
@@ -1284,9 +1307,27 @@ impl Backstage {
             .child(labelled(
                 "Margins",
                 Select::new("print-margins", margin_value, margin_choices).on_change(move |value, _, cx| {
-                    if let Some((_, pt)) = MARGINS.iter().find(|(name, _)| *name == value) {
-                        let pt = *pt;
-                        let _ = margins.update(cx, |this, cx| this.change_setup(|print| print.setup.margin_pt = pt, cx));
+                    if let Some((_, m)) = MARGINS.iter().find(|(name, _)| *name == value) {
+                        let m = *m;
+                        let _ = margins.update(cx, |this, cx| this.change_setup(|print| print.setup.margins = m, cx));
+                    }
+                }),
+                cx,
+            ))
+            .child(labelled(
+                "Scaling",
+                Select::new("print-scaling", setup.scaling_name(), scaling_choices).on_change(move |value, _, cx| {
+                    if let Some((_, fit)) = SCALINGS.iter().find(|(name, _)| *name == value) {
+                        let fit = *fit;
+                        let _ = scaling.update(cx, |this, cx| {
+                            this.change_setup(
+                                |print| {
+                                    print.setup.fit = fit;
+                                    print.setup.scale = 100;
+                                },
+                                cx,
+                            )
+                        });
                     }
                 }),
                 cx,
@@ -1298,8 +1339,8 @@ impl Backstage {
                     .child(check("print-headings", "Print row and column headings", setup.headings, |s| {
                         s.headings = !s.headings
                     }))
-                    .child(check("print-fit", "Fit all columns on one page", setup.fit_width, |s| {
-                        s.fit_width = !s.fit_width
+                    .child(check("print-center", "Centre on page horizontally", setup.center_h, |s| {
+                        s.center_h = !s.center_h
                     })),
             )
             .into_any_element()
@@ -1315,7 +1356,7 @@ impl Backstage {
             let s = self.state().read(cx);
             match cuts.get(current) {
                 Some(cut) => (
-                    Some(crate::preview::page(&s.book, cut, setup, width)),
+                    Some(crate::preview::page(&s.book, cut, setup, width, current as u32 + 1, total as u32)),
                     s.book.sheets().get(cut.sheet).map(|sheet| sheet.name.clone()),
                 ),
                 None => (None, None),
@@ -1421,7 +1462,7 @@ impl Backstage {
             }
             Format::Pdf => {
                 let s = self.state().read(cx);
-                aos_core::print::export_pdf(&s.book, s.sheet, &PrintSetup::default())
+                aos_core::print::export_pdf_named(&s.book, s.sheet, &s.book.sheet(s.sheet).print.setup, &s.name())
             }
         };
         self.export_busy = true;
@@ -2871,10 +2912,10 @@ mod tests {
 
     #[test]
     fn margins_and_papers_are_named_both_ways() {
-        assert_eq!(margin_name(54.0), Some("Normal"));
-        assert_eq!(margin_name(30.0), None);
-        for name in PAPER_NAMES {
-            assert_eq!(paper_label(&paper_named(name)), name);
+        assert_eq!(margin_name(&Margins::NORMAL), Some("Normal"));
+        assert_eq!(margin_name(&Margins { left: 0.3, ..Margins::NORMAL }), None);
+        for paper in Paper::ALL {
+            assert_eq!(paper_named(paper_label(&paper)), paper);
         }
     }
 
