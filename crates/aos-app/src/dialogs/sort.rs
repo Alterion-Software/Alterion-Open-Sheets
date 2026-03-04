@@ -499,6 +499,9 @@ impl Panel for SortPanel {
         };
         shared.state.edit(cx, |s| {
             let sheet = s.sheet;
+            if !s.allowed(aos_core::protect::Act::Sort(state.range)) {
+                return;
+            }
             s.apply(|b| b.sort_by_keys(sheet, &state));
             s.note(format!("Sorted {}", state.range.a1()));
         });

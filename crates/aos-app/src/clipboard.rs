@@ -436,6 +436,12 @@ fn replace_last(s: &mut AppState) {
 /// step, and give back the cells covered.
 fn put(s: &mut AppState, target: Range, how: Option<PasteSpecial>, ours: bool, text: Option<&str>, html: Option<&str>) -> Option<Range> {
     let sheet = s.sheet;
+    // A protected sheet refuses the paste, and a cut from locked cells.
+    let source = s.cut.filter(|(from_sheet, _)| *from_sheet == sheet && ours).map(|(_, from)| from);
+    let touched: Vec<Range> = std::iter::once(target).chain(source).collect();
+    if !s.allowed(aos_core::protect::Act::Contents(&touched)) {
+        return None;
+    }
     if ours {
         let carried = s.features.clipboard.carried.clone();
         if let Some((from_sheet, from)) = s.cut.take() {

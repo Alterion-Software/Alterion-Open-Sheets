@@ -93,6 +93,9 @@ pub fn sort_column(s: &mut AppState, col: u32, on: SortOn, descending: bool) {
     let key = SortKey { on, ..SortKey::values(col, descending) };
     let state = SortState { range, columns: false, case_sensitive: false, keys: vec![key] };
     let sheet = s.sheet;
+    if !s.allowed(aos_core::protect::Act::Sort(state.range)) {
+        return;
+    }
     s.apply(|b| b.sort_by_keys(sheet, &state));
     s.note(format!("Sorted {}", range.a1()));
 }

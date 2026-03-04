@@ -7,6 +7,7 @@
 //! `aos_core::Book`; what lives here is everything around it: which cell is
 //! selected, which page of the backstage is open, who is signed in.
 
+use aos_core::protect::Act;
 use std::path::PathBuf;
 
 use aos_core::{Book, CellRef, Clear, FileFormat, HAlign, Range, Style, VAlign};
@@ -459,6 +460,9 @@ pub struct AppState {
     pub marquee: Option<(usize, Range)>,
     /// Zoom, in percent.
     pub zoom: u16,
+    /// The size of the cell area at the last paint, in screen pixels, for
+    /// Zoom to Selection.
+    pub view_size: std::cell::Cell<(f32, f32)>,
     /// Formulas shown in the cells instead of their results.
     pub show_formulas: bool,
     /// What the status bar says.
@@ -555,6 +559,7 @@ impl AppState {
             cut: None,
             marquee: None,
             zoom: 100,
+            view_size: std::cell::Cell::new((800.0, 500.0)),
             show_formulas: false,
             status: "Ready".into(),
             features: Features::default(),
@@ -1163,9 +1168,25 @@ impl AppState {
         out
     }
 
+    /// Whether a protected sheet (or workbook structure) allows `act`. When
+    /// it does not, Excel's message says why and nothing changes.
+    pub fn allowed(&mut self, act: aos_core::protect::Act) -> bool {
+        match aos_core::protect::check(&self.book, self.sheet, act) {
+            Ok(()) => true,
+            Err(why) => {
+                self.dialog = Some(Dialog::Message { title: aos_core::APP_NAME.into(), body: why });
+                false
+            }
+        }
+    }
+
     /// Clear what is selected, as Delete does with `Clear::Contents`.
     pub fn clear(&mut self, what: Clear) {
         let (sheet, ranges) = (self.sheet, self.ranges());
+        let act = if matches!(what, Clear::Formats) { Act::Format } else { Act::Contents(&ranges) };
+        if !self.allowed(act) {
+            return;
+        }
         self.apply(|book| book.clear(sheet, &ranges, what));
     }
 
@@ -1203,6 +1224,9 @@ impl AppState {
 
     /// Change the style of everything selected.
     pub fn restyle(&mut self, change: impl Fn(&mut Style)) {
+        if !self.allowed(Act::Format) {
+            return;
+        }
         let ranges = self.ranges();
         self.book.apply_style(self.sheet, &ranges, &change);
     }
@@ -1314,6 +1338,9 @@ impl AppState {
         use aos_core::{Border, BorderStyle};
         let thin = Border { style: BorderStyle::Thin, color: None };
         let thick = Border { style: BorderStyle::Medium, color: None };
+        if !self.allowed(Act::Format) {
+            return;
+        }
         let ranges = self.ranges();
         let sheet = self.sheet;
         let edges = |pick: fn(&Range) -> Range| ranges.iter().map(pick).collect::<Vec<Range>>();
@@ -1346,6 +1373,9 @@ impl AppState {
     /// Merge the current range and centre what is in it, or take a merge
     /// apart when the active cell is already in one.
     pub fn merge_and_centre(&mut self) {
+        if !self.allowed(Act::Never) {
+            return;
+        }
         let sheet = self.sheet;
         if let Some(merged) = self.sheet_ref().merge_at(self.selection.active) {
             self.book.unmerge(sheet, merged);
@@ -1358,6 +1388,63 @@ impl AppState {
         self.book.merge(sheet, range);
         self.book.apply_style(sheet, &[range], &|s| s.h_align = HAlign::Center);
         self.select_range(range);
+    }
+
+    /// Merge the current range into one cell (`across` false) or each of
+    /// its rows into one cell (`across` true), without changing alignment.
+    pub fn merge_cells(&mut self, across: bool) {
+        if !self.allowed(Act::Never) {
+            return;
+        }
+        let sheet = self.sheet;
+        let range = self.selection.current();
+        if range.cols() == 1 && (across || range.rows() == 1) {
+            return;
+        }
+        self.book.transaction(|b| {
+            if across {
+                for row in range.start.row..=range.end.row {
+                    b.merge(sheet, Range::new(CellRef::new(row, range.start.col), CellRef::new(row, range.end.col)));
+                }
+            } else {
+                b.merge(sheet, range);
+            }
+        });
+        self.select_range(range);
+    }
+
+    /// Take apart every merged area the selection touches.
+    pub fn unmerge_cells(&mut self) {
+        if !self.allowed(Act::Never) {
+            return;
+        }
+        let sheet = self.sheet;
+        let range = self.with_merges(self.selection.current());
+        let merged: Vec<Range> = self.sheet_ref().merges.iter().filter(|m| m.intersects(&range)).copied().collect();
+        if merged.is_empty() {
+            return;
+        }
+        self.book.transaction(|b| {
+            for m in merged {
+                b.unmerge(sheet, m);
+            }
+        });
+    }
+
+    /// Zoom so the selection fills the view, between 10% and 400% as Excel
+    /// allows.
+    pub fn zoom_to_selection(&mut self) {
+        let (width, height) = self.view_size.get();
+        let r = self.selection.current();
+        let sheet = self.sheet_ref();
+        let w: f32 = (r.start.col..=r.end.col).map(|c| sheet.cols.size(c)).sum();
+        let h: f32 = (r.start.row..=r.end.row).map(|row| sheet.rows.size(row)).sum();
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        // Screen pixels are sheet pixels times the zoom.
+        let fit = (width / w).min(height / h) * 100.0;
+        self.zoom = fit.floor().clamp(10.0, 400.0) as u16;
     }
 
     // ---- rows, columns and cells ----------------------------------------------
@@ -1373,7 +1460,42 @@ impl AppState {
         (r.start.col, r.end.col)
     }
 
+    /// Insert cells the size of the selection, pushing what is there down
+    /// (`down`) or right.
+    pub fn insert_cells(&mut self, down: bool) {
+        let r = self.selection.current();
+        let span = if down {
+            Range::new(r.start, aos_core::CellRef::new(aos_core::MAX_ROWS - 1, r.end.col))
+        } else {
+            Range::new(r.start, aos_core::CellRef::new(r.end.row, aos_core::MAX_COLS - 1))
+        };
+        if !self.allowed(Act::Contents(&[span])) {
+            return;
+        }
+        self.book.insert_cells(self.sheet, r, down);
+        self.touched();
+    }
+
+    /// Delete the selected cells, pulling what is below up (`up`) or what is
+    /// to the right across.
+    pub fn delete_cells(&mut self, up: bool) {
+        let r = self.selection.current();
+        let span = if up {
+            Range::new(r.start, aos_core::CellRef::new(aos_core::MAX_ROWS - 1, r.end.col))
+        } else {
+            Range::new(r.start, aos_core::CellRef::new(r.end.row, aos_core::MAX_COLS - 1))
+        };
+        if !self.allowed(Act::Contents(&[span])) {
+            return;
+        }
+        self.book.delete_cells(self.sheet, r, up);
+        self.touched();
+    }
+
     pub fn insert_rows(&mut self) {
+        if !self.allowed(Act::InsertRows) {
+            return;
+        }
         let (first, last) = self.row_span();
         self.book.insert_rows(self.sheet, first, last - first + 1);
         self.touched();
@@ -1381,11 +1503,17 @@ impl AppState {
 
     pub fn delete_rows(&mut self) {
         let (first, last) = self.row_span();
+        if !self.allowed(Act::DeleteRows(first, last)) {
+            return;
+        }
         self.book.delete_rows(self.sheet, first, last - first + 1);
         self.touched();
     }
 
     pub fn insert_cols(&mut self) {
+        if !self.allowed(Act::InsertColumns) {
+            return;
+        }
         let (first, last) = self.col_span();
         self.book.insert_cols(self.sheet, first, last - first + 1);
         self.touched();
@@ -1393,21 +1521,33 @@ impl AppState {
 
     pub fn delete_cols(&mut self) {
         let (first, last) = self.col_span();
+        if !self.allowed(Act::DeleteColumns(first, last)) {
+            return;
+        }
         self.book.delete_cols(self.sheet, first, last - first + 1);
         self.touched();
     }
 
     pub fn set_col_width(&mut self, px: f32) {
+        if !self.allowed(Act::FormatColumns) {
+            return;
+        }
         let (first, last) = self.col_span();
         self.book.set_col_width(self.sheet, first, last, px.clamp(0.0, 2000.0));
     }
 
     pub fn set_row_height(&mut self, px: f32) {
+        if !self.allowed(Act::FormatRows) {
+            return;
+        }
         let (first, last) = self.row_span();
         self.book.set_row_height(self.sheet, first, last, px.clamp(0.0, 600.0));
     }
 
     pub fn hide(&mut self, rows: bool) {
+        if !self.allowed(if rows { Act::FormatRows } else { Act::FormatColumns }) {
+            return;
+        }
         let (first, last) = if rows { self.row_span() } else { self.col_span() };
         self.book.set_hidden(self.sheet, rows, first, last, true);
     }
@@ -1416,12 +1556,18 @@ impl AppState {
     /// too, so selecting either side of a hidden column and choosing Unhide
     /// brings it back, as Excel's does.
     pub fn unhide(&mut self, rows: bool) {
+        if !self.allowed(if rows { Act::FormatRows } else { Act::FormatColumns }) {
+            return;
+        }
         let (first, last) = if rows { self.row_span() } else { self.col_span() };
         self.book.set_hidden(self.sheet, rows, first.saturating_sub(1), last + 1, false);
     }
 
     pub fn fill_down(&mut self) {
         let range = self.selection.current();
+        if !self.allowed(Act::Contents(&[range])) {
+            return;
+        }
         if range.rows() < 2 {
             if range.start.row == 0 {
                 return;
@@ -1441,6 +1587,9 @@ impl AppState {
 
     pub fn fill_right(&mut self) {
         let range = self.selection.current();
+        if !self.allowed(Act::Contents(&[range])) {
+            return;
+        }
         if range.cols() < 2 {
             if range.start.col == 0 {
                 return;
@@ -1461,7 +1610,7 @@ impl AppState {
     /// it was dragged to.
     pub fn fill_to(&mut self, target: Range) {
         let source = self.selection.current();
-        if target == source {
+        if target == source || !self.allowed(Act::Contents(&[target])) {
             return;
         }
         self.book.fill(self.sheet, source, target);
@@ -1471,6 +1620,9 @@ impl AppState {
 
     pub fn autosum(&mut self, func: &str) {
         let range = self.selection.current();
+        if !self.allowed(Act::Contents(&[range])) {
+            return;
+        }
         if let Some(cell) = self.book.autosum(self.sheet, range, func) {
             self.select_cell(cell);
         }
@@ -1514,6 +1666,9 @@ impl AppState {
         let header = self.looks_like_header(range);
         let col = self.selection.active.col.clamp(range.start.col, range.end.col);
         let sheet = self.sheet;
+        if !self.allowed(Act::Sort(range)) {
+            return;
+        }
         self.apply(|book| book.sort(sheet, range, &[(col, ascending)], header));
         self.note(format!("Sorted {}", range.a1()));
     }
@@ -1524,6 +1679,9 @@ impl AppState {
     }
 
     pub fn toggle_filter(&mut self) {
+        if !self.allowed(Act::Never) {
+            return;
+        }
         if self.sheet_ref().filter.is_some() {
             self.book.set_filter(self.sheet, None);
             self.note("Filter off");
@@ -1537,6 +1695,9 @@ impl AppState {
     // ---- sheets -----------------------------------------------------------------
 
     pub fn add_sheet(&mut self) {
+        if !self.allowed(Act::Structure) {
+            return;
+        }
         let at = self.sheet + 1;
         let index = self.book.add_sheet(at);
         self.sheet = index;
@@ -1544,6 +1705,9 @@ impl AppState {
     }
 
     pub fn delete_sheet(&mut self, index: usize) {
+        if !self.allowed(Act::Structure) {
+            return;
+        }
         if self.book.delete_sheet(index) {
             self.sheet = self.sheet.min(self.book.sheets().len() - 1);
             self.selection = Selection::at(CellRef::new(0, 0));
@@ -1554,6 +1718,9 @@ impl AppState {
     }
 
     pub fn move_sheet(&mut self, from: usize, to: usize) {
+        if !self.allowed(Act::Structure) {
+            return;
+        }
         let count = self.book.sheets().len();
         if from >= count || to >= count || from == to {
             return;
