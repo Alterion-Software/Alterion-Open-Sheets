@@ -116,6 +116,10 @@ impl Book {
             }
         }
         self.exec_cells(sheet, cells);
+        if what == Clear::All {
+            // Clear All takes the notes, comments and links too.
+            self.clear_attached(sheet, ranges);
+        }
         if what != Clear::Contents {
             let ranges = ranges.to_vec();
             self.exec_meta(sheet, |m| {
@@ -218,6 +222,7 @@ impl Book {
         let vertical = target.rows() > source.rows();
         let backward = if vertical { target.start.row < source.start.row } else { target.start.col < source.start.col };
         let mut out = Vec::new();
+        let mut pairs = Vec::new();
         let lines = if vertical { source.start.col..=source.end.col } else { source.start.row..=source.end.row };
         for line in lines {
             let k = if vertical { source.rows() } else { source.cols() } as i64;
@@ -247,10 +252,13 @@ impl Book {
                 } else {
                     cell.value = series.value_at(i, model);
                 }
+                pairs.push((at(from), pos));
                 out.push((pos, Some(cell)));
             }
         }
         self.exec_cells(sheet, out);
+        // Notes and links are filled with their cells, as Excel fills them.
+        self.copy_attached(sheet, &pairs);
         self.commit(false);
     }
 
@@ -360,6 +368,11 @@ impl Book {
             }
         }
         self.exec_cells(sheet, out);
+        // Notes, comments and links travel with their rows.
+        let moves: Vec<(u32, u32)> = rows.iter().copied().zip(order.iter().copied()).filter(|(d, s)| d != s).collect();
+        if !moves.is_empty() {
+            self.reorder_attached(sheet, false, &moves, (r.start.col, r.end.col));
+        }
         self.commit(false);
     }
 

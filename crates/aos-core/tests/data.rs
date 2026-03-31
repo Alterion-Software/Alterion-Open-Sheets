@@ -380,3 +380,50 @@ fn a_filter_with_nothing_chosen_writes_only_its_range() {
     assert_eq!(back.sheet(0).filter.as_ref().map(|f| f.range), Some(rng("A1:C7")));
     assert!(back.sheet(0).filter.as_ref().is_some_and(|f| f.keep.is_empty() && f.criteria.is_empty()));
 }
+
+// ------------------------------------------------- notes follow their cells
+
+mod notes_follow {
+    use aos_core::notes::Note;
+    use aos_core::{Book, CellRef, Clear, Range};
+
+    fn c(a1: &str) -> CellRef {
+        Range::parse(a1).unwrap().start
+    }
+
+    fn book_with_note() -> Book {
+        let mut b = Book::new();
+        for (i, v) in ["3", "1", "2"].iter().enumerate() {
+            b.set_input(0, CellRef::new(i as u32, 0), v).unwrap();
+        }
+        b.set_note(0, c("A1"), Some(Note::new("Ann", "three")));
+        b
+    }
+
+    #[test]
+    fn a_cut_carries_the_note() {
+        let mut b = book_with_note();
+        b.cut_paste(0, Range::parse("A1").unwrap(), c("C5"));
+        assert!(b.note(0, c("A1")).is_none());
+        assert_eq!(b.note(0, c("C5")).map(|n| n.text.as_str()), Some("three"));
+        b.undo();
+        assert!(b.note(0, c("A1")).is_some(), "undo puts it back");
+    }
+
+    #[test]
+    fn a_sort_carries_the_note() {
+        let mut b = book_with_note();
+        b.sort(0, Range::parse("A1:A3").unwrap(), &[(0, true)], false);
+        assert_eq!(b.note(0, c("A3")).map(|n| n.text.as_str()), Some("three"), "3 sorts last and its note goes with it");
+        assert!(b.note(0, c("A1")).is_none());
+    }
+
+    #[test]
+    fn fill_copies_and_clear_all_removes() {
+        let mut b = book_with_note();
+        b.fill(0, Range::parse("A1").unwrap(), Range::parse("A1:A2").unwrap());
+        assert!(b.note(0, c("A2")).is_some());
+        b.clear(0, &[Range::parse("A1:A2").unwrap()], Clear::All);
+        assert!(b.note(0, c("A1")).is_none() && b.note(0, c("A2")).is_none());
+    }
+}

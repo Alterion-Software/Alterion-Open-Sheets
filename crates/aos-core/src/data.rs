@@ -601,6 +601,12 @@ impl Book {
             !state.columns && f.range.start.row + 1 == r.start.row && f.range.end.row == r.end.row && f.range.contains_range(&r)
         });
         self.exec_cells(sheet, out);
+        // Notes, comments and links travel with their rows (or columns).
+        let moves: Vec<(u32, u32)> = lines.iter().copied().zip(order.iter().copied()).filter(|(d, s)| d != s).collect();
+        if !moves.is_empty() {
+            let across = if state.columns { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) };
+            self.reorder_attached(sheet, state.columns, &moves, across);
+        }
         if on_filter {
             let kept = state.clone();
             self.exec_meta(sheet, |m| {

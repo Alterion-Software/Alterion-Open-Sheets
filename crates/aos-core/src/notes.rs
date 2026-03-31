@@ -478,6 +478,27 @@ impl Book {
         });
     }
 
+    /// Clear All: the notes, threads and links on `ranges` go with the cells.
+    pub fn clear_attached(&mut self, sheet: usize, ranges: &[Range]) {
+        let n = &self.sheets[sheet].notes;
+        let any = |r: &Range| {
+            n.notes.range(r.start..=r.end).any(|(c, _)| r.contains(*c))
+                || n.threads.range(r.start..=r.end).any(|(c, _)| r.contains(*c))
+                || n.links.range(r.start..=r.end).any(|(c, _)| r.contains(*c))
+        };
+        if !ranges.iter().any(any) {
+            return;
+        }
+        let ranges = ranges.to_vec();
+        self.exec_meta(sheet, |m| {
+            for r in &ranges {
+                clear_in(&mut m.notes.notes, *r);
+                clear_in(&mut m.notes.threads, *r);
+                clear_in(&mut m.notes.links, *r);
+            }
+        });
+    }
+
     /// A sort put line `src` where line `dst` was, for each `(dst, src)`
     /// pair, over the cells `across` (the columns of a sort by rows, the
     /// rows of a sort by columns): what was attached travels with its line.
@@ -596,10 +617,7 @@ fn hyperlink_arg(formula: &str) -> Option<&str> {
 
 /// `HYPERLINK(link_location, [friendly_name])`: the friendly name, or the
 /// address when there is none. What a click does with it is
-/// [`Book::link_target`]'s. Not registered yet: see the WP7 hooks (add
-/// `super::super::notes::function::TABLE` to `formula::functions::TABLES`
-/// and drop the `cfg(test)` here).
-#[cfg(test)]
+/// [`Book::link_target`]'s. Registered in `formula::functions::TABLES`.
 pub(crate) mod function {
     use crate::formula::eval::{Ctx, V};
     use crate::formula::functions::Entry;

@@ -132,6 +132,7 @@ pub(crate) fn finish(book: &Book, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     let date1904 = book.date1904();
     let wanted = date1904
         || crate::pivot::wants_patch(book)
+        || crate::notes::wants_patch(book)
         || crate::protect::wants_patch(book)
         || super::keep::wants_patch(book);
     if !wanted {
@@ -142,6 +143,7 @@ pub(crate) fn finish(book: &Book, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         set_date1904(&mut files);
     }
     crate::pivot::patch_xlsx(book, &mut files)?; // WP4
+    crate::notes::patch_xlsx(book, &mut files)?; // WP7
     crate::protect::patch_xlsx(book, &mut files)?; // WP9
     super::keep::patch_xlsx(book, &mut files)?; // WP11
     pack(files)
