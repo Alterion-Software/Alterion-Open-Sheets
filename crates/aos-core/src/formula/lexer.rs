@@ -229,6 +229,13 @@ fn lex(src: &str, out: &mut Vec<Token>) -> Result<(), String> {
             continue;
         }
         match c {
+            // A structured reference with no table name, `[@Amount]`, means
+            // the table the formula sits in; the resolver finds it (WP6).
+            '[' if super::structured::scan(rest).is_some() => {
+                let used = super::structured::scan(rest).unwrap_or(1);
+                push(out, Tok::Name(rest[..used].to_string()), i + used);
+                i += used;
+            }
             '"' => {
                 let mut s = String::new();
                 let mut j = i + 1;

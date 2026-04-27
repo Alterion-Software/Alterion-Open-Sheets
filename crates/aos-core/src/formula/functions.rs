@@ -35,6 +35,7 @@ const TABLES: &[&[Entry]] = &[
     super::stats::TABLE,     // WP5: statistical and engineering
     super::text_more::TABLE, // WP5: the remaining text functions
     super::array::TABLE,     // WP5: dynamic arrays
+    crate::notes::function::TABLE, // WP7: HYPERLINK
 ];
 
 const TABLE: &[Entry] = &[

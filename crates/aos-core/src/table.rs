@@ -1317,9 +1317,7 @@ mod tests {
         expr.refs(&mut seen);
         assert_eq!(seen, [(0, rng("B1:B4"))]);
         typed(&mut b, "D1", "Double");
-        // The bare form needs the lexer's `[` branch; written out it is the
-        // same table.
-        typed(&mut b, "D2", "=Table1[@Amount]*2");
+        typed(&mut b, "D2", "=[@Amount]*2");
         assert_eq!(val(&b, "D4"), Value::Number(60.0));
     }
 

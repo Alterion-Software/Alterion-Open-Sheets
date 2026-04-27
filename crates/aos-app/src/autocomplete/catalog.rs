@@ -276,6 +276,7 @@ HEX2OCT|E|number, [places]|Converts a hexadecimal number to octal.
 HLOOKUP|L|lookup_value, table_array, row_index_num, [range_lookup]|Looks along the top row of a table and returns a value from a row below.
 HOUR|D|serial_number|Returns the hour, 0 to 23.
 HSTACK|L|array1, [array2], ...|Stacks arrays side by side.
+HYPERLINK|L|link_location, [friendly_name]|Creates a link that opens a web page, a file or a place in the workbook.
 HYPGEOM.DIST|S|sample_s, number_sample, population_s, number_pop, cumulative|Returns the hypergeometric distribution.
 HYPGEOMDIST|C|sample_s, number_sample, population_s, number_pop|Returns the hypergeometric distribution.
 IF|B|logical_test, value_if_true, [value_if_false]|Returns one value when a condition is TRUE and another when it is FALSE.

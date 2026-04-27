@@ -402,10 +402,11 @@ mod tests {
         let names = vec![("Sales_Tax".to_string(), "Sheet1!$B$1".to_string())];
         let tables = vec!["SalesTable".to_string()];
         let list = suggest("sa", &names, &tables);
-        assert_eq!(texts(&list), vec!["Sales_Tax", "SalesTable"]);
-        assert_eq!(list[0].source, Source::Name);
-        assert_eq!(list[0].detail, "=Sheet1!$B$1");
-        assert_eq!(list[1].insert(), "SalesTable");
+        // By name, as the text sorts: `T` comes before `_`.
+        assert_eq!(texts(&list), vec!["SalesTable", "Sales_Tax"]);
+        assert_eq!(list[1].source, Source::Name);
+        assert_eq!(list[1].detail, "=Sheet1!$B$1");
+        assert_eq!(list[0].insert(), "SalesTable");
         assert_eq!(suggest("sum", &[], &[])[0].insert(), "SUM(");
     }
 }
