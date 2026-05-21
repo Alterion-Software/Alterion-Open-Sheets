@@ -540,6 +540,7 @@ fn read_sheet(xml: &str, sheet: &mut Sheet, cx: &Context) -> Result<(), String> 
     let mut in_is = false;
     let mut inline = Runs::default();
     let mut masters: HashMap<u32, (CellRef, String)> = HashMap::new();
+    let mut arrays: Vec<(CellRef, Range)> = Vec::new();
     let mut heights: Vec<(u32, f32)> = Vec::new();
     let mut hidden_rows: Vec<u32> = Vec::new();
     let mut widths: Vec<(u32, f32)> = Vec::new();
@@ -647,6 +648,14 @@ fn read_sheet(xml: &str, sheet: &mut Sheet, cx: &Context) -> Result<(), String> 
                         cell.has_f = true;
                         cell.f_kind = a.get("t").unwrap_or("normal").to_string();
                         cell.f_si = a.num("si");
+                        // An array formula's other cells hold its results,
+                        // which the recalculation spills there again.
+                        if cell.f_kind == "array"
+                            && let Some(r) = a.get("ref").and_then(Range::parse)
+                            && r.area() > 1
+                        {
+                            arrays.push((cell.at, r));
+                        }
                         if !empty {
                             target = TextTarget::F;
                         }
@@ -683,6 +692,17 @@ fn read_sheet(xml: &str, sheet: &mut Sheet, cx: &Context) -> Result<(), String> 
         }
         Ok(())
     })?;
+    for (anchor, r) in arrays {
+        let spilled: Vec<CellRef> =
+            sheet.cells_in(r).filter(|(c, cell)| *c != anchor && cell.formula.is_none()).map(|(c, _)| c).collect();
+        for c in spilled {
+            if let Some(mut cell) = sheet.get(c).cloned() {
+                cell.value = Value::Empty;
+                cell.rich = None;
+                sheet.put(c, Some(cell));
+            }
+        }
+    }
     sheet.rows.bulk(&heights, &hidden_rows);
     sheet.cols.bulk(&widths, &hidden_cols);
     sheet.kept.row_levels = row_levels;

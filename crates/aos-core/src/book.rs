@@ -207,6 +207,12 @@ pub struct Book {
     batched: Option<Patch>,
     generation: u64,
     rng: u64,
+    /// Where array results have spilled (not under undo: the spilled values
+    /// are results, worked out again by every recalculation).
+    pub(crate) spills: crate::formula::array::spill::Spills,
+    /// Formulas whose spills a write took back, and the cells they emptied,
+    /// to recalculate when the edit commits.
+    spill_dirty: Vec<(usize, CellRef)>,
 }
 
 impl Default for Book {
@@ -283,6 +289,8 @@ impl Book {
             batched: None,
             generation: 0,
             rng: seed | 1,
+            spills: Default::default(),
+            spill_dirty: Vec::new(),
         }
     }
 
@@ -411,9 +419,12 @@ impl Book {
     /// Set cells of one sheet, recording the change (cells that end up as
     /// they were are left out).
     pub(crate) fn exec_cells(&mut self, sheet: usize, cells: Vec<(CellRef, Option<Cell>)>) {
-        let s = &self.sheets[sheet];
         // The last write to a position wins; one record per cell keeps undo exact.
         let cells: BTreeMap<CellRef, Option<Cell>> = cells.into_iter().collect();
+        // Spilled values are results, not contents: take back any spill over
+        // these cells first, so the undo record never holds one.
+        self.release_spills(sheet, cells.keys().copied());
+        let s = &self.sheets[sheet];
         let rec: Vec<(CellRef, Option<Cell>, Option<Cell>)> = cells
             .into_iter()
             .filter_map(|(c, after)| {
@@ -444,10 +455,47 @@ impl Book {
         }
     }
 
+    /// Take back every spill that covers or comes from one of `cells`, and
+    /// remember what to recalculate.
+    fn release_spills(&mut self, sheet: usize, cells: impl Iterator<Item = CellRef>) {
+        if self.spills.is_empty() {
+            return;
+        }
+        for c in cells {
+            let mut anchors = self.spills.anchors_over(sheet, c);
+            if self.spills.has(sheet, c) {
+                anchors.push(c);
+            }
+            for a in anchors {
+                if let Some(area) = self.spills.area(sheet, a) {
+                    for row in area.start.row..=area.end.row {
+                        for col in area.start.col..=area.end.col {
+                            self.spill_dirty.push((sheet, CellRef::new(row, col)));
+                        }
+                    }
+                }
+                self.spills.release(&mut self.sheets, sheet, a);
+                self.spill_dirty.push((sheet, a));
+            }
+        }
+    }
+
+    /// The formula whose spilled result fills `c`, when one does.
+    pub fn spill_owner(&self, sheet: usize, c: CellRef) -> Option<CellRef> {
+        self.spills.owner(sheet, c)
+    }
+
+    /// The range a formula's result spills over, its own cell included.
+    pub fn spill_area(&self, sheet: usize, anchor: CellRef) -> Option<Range> {
+        self.spills.area(sheet, anchor)
+    }
+
     fn apply(&mut self, ch: &mut Change, forward: bool) {
         match ch {
             Change::Cells { sheet, cells } => {
-                let s = &mut self.sheets[*sheet];
+                let sheet_ix = *sheet;
+                self.release_spills(sheet_ix, cells.iter().map(|(c, _, _)| *c));
+                let s = &mut self.sheets[sheet_ix];
                 if forward {
                     for (c, _, after) in cells.iter() {
                         s.put(*c, after.clone());
@@ -459,6 +507,9 @@ impl Book {
                 }
             }
             Change::Shift { sheet, rows, at, count, insert } => {
+                // Rows and columns move under the spills: take them all back,
+                // and the recalculation that follows spills them again.
+                self.spills.clear_all(&mut self.sheets);
                 let ins = *insert == forward;
                 if *rows {
                     self.sheets[*sheet].shift_rows(*at, *count, ins);
@@ -477,6 +528,7 @@ impl Book {
                 self.parts = if forward { after.as_ref().clone() } else { before.as_ref().clone() };
             }
             Change::AddSheet { at, sheet } => {
+                self.spills.clear_all(&mut self.sheets);
                 if forward {
                     if let Some(s) = sheet.take() {
                         self.sheets.insert(*at, *s);
@@ -486,6 +538,7 @@ impl Book {
                 }
             }
             Change::RemoveSheet { at, sheet } => {
+                self.spills.clear_all(&mut self.sheets);
                 if forward {
                     *sheet = Some(Box::new(self.sheets.remove(*at)));
                 } else if let Some(s) = sheet.take() {
@@ -493,6 +546,7 @@ impl Book {
                 }
             }
             Change::MoveSheet { from, to } => {
+                self.spills.clear_all(&mut self.sheets);
                 let (a, b) = if forward { (*from, *to) } else { (*to, *from) };
                 let s = self.sheets.remove(a);
                 self.sheets.insert(b, s);
@@ -529,10 +583,11 @@ impl Book {
 
     fn after_changes(&mut self, changes: &[Change], structural: bool) {
         if structural {
+            self.spill_dirty.clear();
             self.recalc_all();
             return;
         }
-        let mut touched = Vec::new();
+        let mut touched = std::mem::take(&mut self.spill_dirty);
         for ch in changes {
             if let Change::Cells { sheet, cells } = ch {
                 touched.extend(cells.iter().map(|(c, _, _)| (*sheet, *c)));
@@ -653,6 +708,7 @@ impl Book {
     /// Rebuild the dependency graph from every formula and recalculate all
     /// of them: after loading, after structural edits, and for F9.
     pub fn recalc_all(&mut self) {
+        self.spills.clear_all(&mut self.sheets);
         self.calc.clear();
         for s in 0..self.sheets.len() {
             let formulas: Vec<(CellRef, String)> =
@@ -668,9 +724,28 @@ impl Book {
 
     /// Recalculate what depends on `changed` (or everything).
     fn recalc(&mut self, changed: &[(usize, CellRef)], all: bool) {
+        let mut changed = changed.to_vec();
+        let mut all = all;
+        // A spill changes the cells it fills, and what reads them is
+        // recalculated in a further pass; a chain of spills feeding spills
+        // ends well before this bound.
+        for _ in 0..16 {
+            let spilled = self.recalc_pass(&changed, all);
+            if spilled.is_empty() {
+                break;
+            }
+            changed = spilled;
+            all = false;
+        }
+    }
+
+    /// One pass of the plan; gives back the cells spills filled or emptied.
+    fn recalc_pass(&mut self, changed: &[(usize, CellRef)], all: bool) -> Vec<(usize, CellRef)> {
+        use crate::formula::array::spill::{Top, eval_spill};
         let plan = self.calc.plan(changed, all);
+        let mut spilled = Vec::new();
         if plan.is_empty() {
-            return;
+            return spilled;
         }
         let now = self.now_serial();
         for step in plan {
@@ -679,16 +754,22 @@ impl Book {
                 Step::Circular(f) => (f, true),
             };
             let (s, c, expr) = self.calc.slot(fid);
-            let v = if circular {
-                Value::Error(crate::value::CellError::Circular)
+            let top = if circular {
+                Top::One(Value::Error(crate::value::CellError::Circular))
             } else {
                 let mut cx = Ctx { sheets: &self.sheets, sheet: s, cell: c, date1904: self.date1904, now, rng: &mut self.rng };
-                cx.eval_top(expr)
+                eval_spill(&mut cx, expr)
             };
+            if self.sheets[s].get(c).is_none() {
+                continue;
+            }
+            let (v, moved) = self.spills.place(&mut self.sheets, s, c, top);
+            spilled.extend(moved.into_iter().map(|m| (s, m)));
             if let Some(cell) = self.sheets[s].get_mut(c) {
                 cell.value = v;
             }
         }
+        spilled
     }
 
     /// Parse formula source as it would be stored in a cell.

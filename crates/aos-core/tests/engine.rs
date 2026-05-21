@@ -541,3 +541,62 @@ fn cells_put_as_given_are_one_step_and_recalculate() {
     assert!(b.undo());
     assert_eq!(val(&b, "B1"), Value::Number(1.0));
 }
+
+// ------------------------------------------------------------ spilling
+
+#[test]
+fn array_results_spill_and_are_read_by_other_formulas() {
+    let mut b = Book::new();
+    set(&mut b, "A1", "=SEQUENCE(3)");
+    assert_eq!(val(&b, "A1"), Value::Number(1.0));
+    assert_eq!(val(&b, "A3"), Value::Number(3.0));
+    set(&mut b, "C1", "=SUM(A1:A3)");
+    assert_eq!(val(&b, "C1"), Value::Number(6.0));
+    // A bigger result spills further, and what reads it follows.
+    set(&mut b, "A1", "=SEQUENCE(4)");
+    assert_eq!(val(&b, "A4"), Value::Number(4.0));
+    set(&mut b, "C2", "=SUM(A1:A4)");
+    assert_eq!(val(&b, "C2"), Value::Number(10.0));
+}
+
+#[test]
+fn a_blocked_spill_shows_spill_and_recovers() {
+    let mut b = Book::new();
+    set(&mut b, "A3", "x");
+    set(&mut b, "A1", "=SEQUENCE(3)");
+    assert_eq!(val(&b, "A1"), Value::Error(CellError::Spill));
+    assert_eq!(val(&b, "A2"), Value::Empty);
+    b.clear(0, &[Range::parse("A3").unwrap()], Clear::Contents);
+    assert_eq!(val(&b, "A1"), Value::Number(1.0));
+    assert_eq!(val(&b, "A3"), Value::Number(3.0));
+    // Typing into the spill blocks it; undo lets it spill again.
+    set(&mut b, "A2", "7");
+    assert_eq!(val(&b, "A1"), Value::Error(CellError::Spill));
+    assert_eq!(val(&b, "A3"), Value::Empty);
+    b.undo();
+    assert_eq!(val(&b, "A2"), Value::Number(2.0));
+    assert_eq!(val(&b, "A1"), Value::Number(1.0));
+}
+
+#[test]
+fn spills_follow_inserted_rows_and_deleted_formulas() {
+    let mut b = Book::new();
+    set(&mut b, "B2", "=SEQUENCE(2,2)");
+    b.insert_rows(0, 0, 1);
+    assert_eq!(val(&b, "B3"), Value::Number(1.0));
+    assert_eq!(val(&b, "C4"), Value::Number(4.0));
+    assert_eq!(val(&b, "C5"), Value::Empty);
+    b.clear(0, &[Range::parse("B3").unwrap()], Clear::All);
+    assert_eq!(val(&b, "C4"), Value::Empty, "the spill goes with its formula");
+}
+
+#[test]
+fn a_plain_range_spills_like_excel_365() {
+    let mut b = Book::new();
+    set(&mut b, "A1", "1");
+    set(&mut b, "A2", "2");
+    set(&mut b, "B1", "=A1:A2");
+    assert_eq!(val(&b, "B2"), Value::Number(2.0));
+    set(&mut b, "A2", "5");
+    assert_eq!(val(&b, "B2"), Value::Number(5.0));
+}

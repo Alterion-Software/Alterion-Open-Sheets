@@ -23,6 +23,8 @@ pub enum CellError {
     Num,
     NA,
     Circular,
+    /// An array result with no room to spill into.
+    Spill,
 }
 
 impl CellError {
@@ -36,6 +38,7 @@ impl CellError {
             CellError::Num => "#NUM!",
             CellError::NA => "#N/A",
             CellError::Circular => "#CIRC!",
+            CellError::Spill => "#SPILL!",
         }
     }
 
@@ -51,6 +54,7 @@ impl CellError {
             CellError::Name,
             CellError::Num,
             CellError::NA,
+            CellError::Spill,
         ]
         .into_iter()
         .find(|e| e.as_str() == up)
@@ -67,6 +71,7 @@ impl CellError {
             CellError::Num => 6,
             CellError::NA => 7,
             CellError::Circular => 8,
+            CellError::Spill => 9,
         }
     }
 }

@@ -203,7 +203,7 @@ fn group(levels: &[(u32, u8)], mut each: impl FnMut(u32) -> Result<(), XlsxError
     Ok(())
 }
 
-fn write_sheet(ws: &mut Worksheet, sheet: &Sheet, formats: &mut Formats, active: bool) -> Result<(), XlsxError> {
+fn write_sheet(ws: &mut Worksheet, si: usize, sheet: &Sheet, formats: &mut Formats, active: bool) -> Result<(), XlsxError> {
     ws.set_name(&sheet.name)?;
     if sheet.rows.default_size() != 20.0 {
         ws.set_default_row_height_pixels(sheet.rows.default_size().round() as u32);
@@ -245,8 +245,29 @@ fn write_sheet(ws: &mut Worksheet, sheet: &Sheet, formats: &mut Formats, active:
         ws.merge_range(m.start.row, m.start.col as u16, m.end.row, m.end.col as u16, "", &fmt)?;
     }
     // Cells are written after the merges so the top-left keeps its content.
+    let book = formats.book;
     for (c, cell) in sheet.all_cells() {
         let fmt = formats.get(cell.style).clone();
+        // A spilled value is the result of the formula it came from, written
+        // there as a dynamic array; its cells keep only their formats.
+        if book.spill_owner(si, c).is_some() {
+            if cell.style != StyleId(0) {
+                ws.write_blank(c.row, c.col as u16, &fmt)?;
+            }
+            continue;
+        }
+        if let (Some(src), Some(area)) = (&cell.formula, book.spill_area(si, c)) {
+            let first = match &cell.value {
+                Value::Number(n) => number_text(*n),
+                Value::Text(t) => t.clone(),
+                Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+                Value::Error(e) => e.as_str().to_string(),
+                Value::Empty => String::new(),
+            };
+            let f = Formula::new(format!("={src}")).set_result(first);
+            ws.write_dynamic_array_formula_with_format(c.row, c.col as u16, area.end.row, area.end.col as u16, f, &fmt)?;
+            continue;
+        }
         match rich_runs(cell, &fmt, formats) {
             Some(runs) => {
                 let runs: Vec<(&Format, &str)> = runs.iter().map(|(f, t)| (f, t.as_str())).collect();
@@ -309,7 +330,7 @@ pub(crate) fn to_bytes_as(book: &Book, active: usize, package: Package) -> Resul
     let mut formats = Formats { book, cache: HashMap::new() };
     for (i, sheet) in book.sheets().iter().enumerate() {
         let ws = wb.add_worksheet();
-        write_sheet(ws, sheet, &mut formats, i == active).map_err(err)?;
+        write_sheet(ws, i, sheet, &mut formats, i == active).map_err(err)?;
         if i == active {
             ws.set_active(true);
         }

@@ -544,11 +544,9 @@ func!(
 // ---------------------------------------------------------------------------
 // Spilling
 
-/// Spilling an array result into the cells around its formula: everything
-/// the recalculation needs except the calls, which go in the frozen
-/// `book.rs` (the WP5 report's Hooks give them exactly). Until those land
-/// it is compiled for its tests only; the hook removes the `cfg` line.
-#[cfg(test)]
+/// Spilling an array result into the cells around its formula. `Book`
+/// keeps one `Spills`, places each formula's result through it while
+/// recalculating, and releases spills before any write over their cells.
 pub(crate) mod spill {
     use std::collections::HashMap;
     use std::rc::Rc;
@@ -560,9 +558,8 @@ pub(crate) mod spill {
     use crate::sheet::{Cell, Sheet};
     use crate::value::{CellError, Value};
 
-    /// Excel shows a result that cannot spill as #SPILL!, an error this engine
-    /// does not have yet; #REF! stands in for it.
-    const SPILL: CellError = CellError::Ref;
+    /// Excel shows a result that cannot spill as #SPILL!.
+    const SPILL: CellError = CellError::Spill;
 
     /// What a formula gives its cell: one value, or an array to spill into the
     /// cells below and to the right.
@@ -575,6 +572,7 @@ pub(crate) mod spill {
     /// an array, so that it can spill. Blank positions show as 0, as in Excel.
     pub(crate) fn eval_spill(cx: &mut Ctx, e: &Expr) -> Top {
         let v = cx.eval(e);
+        // Excel 365 semantics: a range or array result spills.
         let multi = match &v {
             V::Ref(_, r) => r.area() > 1,
             V::Arr(a) => a.rows * a.cols > 1,
@@ -603,6 +601,15 @@ pub(crate) mod spill {
     }
 
     impl Spills {
+        pub fn is_empty(&self) -> bool {
+            self.areas.is_empty()
+        }
+
+        /// Whether `c` is a formula whose result spills, or waits to.
+        pub fn has(&self, sheet: usize, c: CellRef) -> bool {
+            self.areas.contains_key(&(sheet, c))
+        }
+
         /// The formula cell whose spill covers `c`, other than `c` itself.
         pub fn owner(&self, sheet: usize, c: CellRef) -> Option<CellRef> {
             self.areas.iter().find(|((s, anchor), (r, filled))| *filled && *s == sheet && *anchor != c && r.contains(c)).map(|((_, anchor), _)| *anchor)
