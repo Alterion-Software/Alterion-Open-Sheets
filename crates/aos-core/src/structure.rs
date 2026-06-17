@@ -339,7 +339,61 @@ impl Book {
                 }
             }
         });
+        // Notes, comments and links travel with their cells.
+        self.move_attached(sheet, from, dr, dc);
         self.commit(true);
+    }
+
+    /// The last row (or column) holding anything in the columns (or rows)
+    /// `r` spans.
+    fn last_used(&self, sheet: usize, r: Range, down: bool) -> Option<u32> {
+        let span = if down { Range::new(CellRef::new(0, r.start.col), CellRef::new(MAX_ROWS - 1, r.end.col)) } else {
+            Range::new(CellRef::new(r.start.row, 0), CellRef::new(r.end.row, MAX_COLS - 1))
+        };
+        self.sheets[sheet].cells_in_columns(span).map(|(c, _)| if down { c.row } else { c.col }).max()
+    }
+
+    /// Insert empty cells at `r`, moving the cells below it down (`down`) or
+    /// those to its right across, as one undo step. References follow the
+    /// cells that move.
+    pub fn insert_cells(&mut self, sheet: usize, r: Range, down: bool) {
+        self.transaction(|b| {
+            let Some(last) = b.last_used(sheet, r, down) else { return };
+            let (first, size, max) =
+                if down { (r.start.row, r.end.row - r.start.row + 1, MAX_ROWS) } else { (r.start.col, r.end.col - r.start.col + 1, MAX_COLS) };
+            if last < first {
+                return;
+            }
+            // What would be pushed past the sheet's edge is dropped.
+            let last = last.min(max - 1 - size);
+            if last < first {
+                return;
+            }
+            let block = if down {
+                Range::new(CellRef::new(first, r.start.col), CellRef::new(last, r.end.col))
+            } else {
+                Range::new(CellRef::new(r.start.row, first), CellRef::new(r.end.row, last))
+            };
+            let to = if down { CellRef::new(first + size, r.start.col) } else { CellRef::new(r.start.row, first + size) };
+            b.cut_paste(sheet, block, to);
+        });
+    }
+
+    /// Delete the cells of `r`, moving the cells below it up (`up`) or those
+    /// to its right across, as one undo step. References to the deleted cells
+    /// become #REF!.
+    pub fn delete_cells(&mut self, sheet: usize, r: Range, up: bool) {
+        self.transaction(|b| {
+            b.clear(sheet, &[r], crate::book::Clear::All);
+            let after = if up { r.end.row + 1 } else { r.end.col + 1 };
+            let Some(last) = b.last_used(sheet, r, up).filter(|&l| l >= after) else { return };
+            let block = if up {
+                Range::new(CellRef::new(after, r.start.col), CellRef::new(last, r.end.col))
+            } else {
+                Range::new(CellRef::new(r.start.row, after), CellRef::new(r.end.row, last))
+            };
+            b.cut_paste(sheet, block, r.start);
+        });
     }
 }
 
@@ -354,5 +408,43 @@ mod tests {
         assert_eq!(shift_range(r, true, 6, 2, false).unwrap().a1(), "B5:C8");
         assert!(shift_range(r, true, 0, 20, false).is_none());
         assert_eq!(shift_range(r, false, 0, 1, true).unwrap().a1(), "C5:D10");
+    }
+
+    fn put(b: &mut Book, a1: &str, text: &str) {
+        b.set_input(0, CellRef::parse(a1).unwrap(), text).unwrap();
+    }
+
+    fn shown(b: &Book, a1: &str) -> crate::value::Value {
+        b.sheet(0).get(CellRef::parse(a1).unwrap()).map(|c| c.value.clone()).unwrap_or_default()
+    }
+
+    #[test]
+    fn inserted_cells_push_down_and_references_follow() {
+        let mut b = Book::new();
+        put(&mut b, "B2", "1");
+        put(&mut b, "B3", "2");
+        put(&mut b, "C2", "9");
+        put(&mut b, "D1", "=B3");
+        b.insert_cells(0, Range::parse("B2:B3").unwrap(), true);
+        assert_eq!(shown(&b, "B4"), crate::value::Value::Number(1.0));
+        assert_eq!(shown(&b, "B2"), crate::value::Value::Empty);
+        assert_eq!(shown(&b, "C2"), crate::value::Value::Number(9.0), "other columns stay");
+        assert_eq!(b.sheet(0).get(CellRef::parse("D1").unwrap()).unwrap().formula.as_deref(), Some("B5"));
+        b.undo();
+        assert_eq!(shown(&b, "B2"), crate::value::Value::Number(1.0));
+    }
+
+    #[test]
+    fn deleted_cells_pull_from_the_right() {
+        let mut b = Book::new();
+        put(&mut b, "A1", "a");
+        put(&mut b, "B1", "b");
+        put(&mut b, "C1", "c");
+        put(&mut b, "A2", "keep");
+        b.delete_cells(0, Range::parse("A1").unwrap(), false);
+        assert_eq!(shown(&b, "A1"), crate::value::Value::Text("b".into()));
+        assert_eq!(shown(&b, "B1"), crate::value::Value::Text("c".into()));
+        assert_eq!(shown(&b, "C1"), crate::value::Value::Empty);
+        assert_eq!(shown(&b, "A2"), crate::value::Value::Text("keep".into()));
     }
 }

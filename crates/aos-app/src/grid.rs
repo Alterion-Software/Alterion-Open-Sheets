@@ -228,6 +228,22 @@ impl Frame {
         // one is two pieces on screen; one box over both is what Excel draws.
         Some((left.at, top.at, right.at + right.size - left.at, bottom.at + bottom.size - top.at))
     }
+
+    /// The visible rows: index, top and height, relative to the grid.
+    pub fn visible_rows(&self) -> impl Iterator<Item = (u32, f32, f32)> + '_ {
+        self.rows.iter().map(|l| (l.index, l.at, l.size))
+    }
+
+    /// The visible columns: index, left and width, relative to the grid.
+    pub fn visible_cols(&self) -> impl Iterator<Item = (u32, f32, f32)> + '_ {
+        self.cols.iter().map(|l| (l.index, l.at, l.size))
+    }
+
+    /// Where the cells start (past the headings) and where the grid ends,
+    /// relative to the grid: left, top, right, bottom.
+    pub fn cell_area(&self) -> (f32, f32, f32, f32) {
+        (self.head_w, self.head_h, self.width, self.height)
+    }
 }
 
 /// What a press started, carried until the button comes up.
@@ -409,11 +425,7 @@ impl Grid {
         if x < frame.head_w {
             if let Some(edge) = self.row_edge(&frame, y) {
                 if event.click_count >= 2 {
-                    self.state().edit(cx, |s| {
-                        let height = s.sheet_ref().rows.default_size();
-                        let sheet = s.sheet;
-                        s.book.set_row_height(sheet, edge, edge, height);
-                    });
+                    self.autofit_row(edge, window, cx);
                     return;
                 }
                 let height = self.state().read(cx).sheet_ref().rows.size(edge);
@@ -660,32 +672,22 @@ impl Grid {
                 (col, col)
             }
         };
-        let widths: Vec<(u32, f32)> = {
+        autofit_cols(self.state(), first, last, window, cx);
+    }
+
+    /// Fit a row to the tallest thing in it, every selected row when the one
+    /// clicked is among them.
+    fn autofit_row(&mut self, row: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let (first, last) = {
             let s = self.state().read(cx);
-            let sheet = s.sheet;
-            (first..=last)
-                .map(|c| {
-                    let mut widest: f32 = 0.0;
-                    let column = Range::new(CellRef::new(0, c), CellRef::new(aos_core::MAX_ROWS - 1, c));
-                    for (at, _) in s.sheet_ref().cells_in_columns(column).take(20_000) {
-                        let view = s.book.view(sheet, at);
-                        if view.text.is_empty() {
-                            continue;
-                        }
-                        let style = s.book.style_at(sheet, at);
-                        let line = shape(&view.text, style, s.book.default_font(), Hsla::default(), 1.0, window);
-                        widest = widest.max(f32::from(line.width()));
-                    }
-                    (c, if widest == 0.0 { s.sheet_ref().cols.default_size() } else { (widest + 10.0).ceil() })
-                })
-                .collect()
-        };
-        self.state().edit(cx, |s| {
-            let sheet = s.sheet;
-            for (c, width) in widths {
-                s.book.set_col_width(sheet, c, c, width);
+            let range = s.selection.current();
+            if range.is_whole_rows() && row >= range.start.row && row <= range.end.row {
+                (range.start.row, range.end.row)
+            } else {
+                (row, row)
             }
-        });
+        };
+        autofit_rows(self.state(), first, last, window, cx);
     }
 
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -838,6 +840,95 @@ pub fn rgb(colour: u32) -> Hsla {
     gpui::rgb(colour).into()
 }
 
+/// Fit columns `first..=last` to the widest text shown in them (AutoFit
+/// Column Width).
+pub fn autofit_cols(state: &Entity<AppState>, first: u32, last: u32, window: &mut Window, cx: &mut App) {
+    // A whole-sheet selection fits only the columns in use.
+    let Some(used) = state.read(cx).sheet_ref().used_range() else { return };
+    let last = last.min(used.end.col);
+    if first > last {
+        return;
+    }
+    let widths: Vec<(u32, f32)> = {
+        let s = state.read(cx);
+        let sheet = s.sheet;
+        (first..=last)
+            .map(|c| {
+                let mut widest: f32 = 0.0;
+                let column = Range::new(CellRef::new(0, c), CellRef::new(aos_core::MAX_ROWS - 1, c));
+                for (at, _) in s.sheet_ref().cells_in_columns(column).take(20_000) {
+                    let view = s.book.view(sheet, at);
+                    if view.text.is_empty() {
+                        continue;
+                    }
+                    let style = s.book.style_at(sheet, at);
+                    for line in view.text.split('\n') {
+                        let shaped = shape(line, style, s.book.default_font(), Hsla::default(), 1.0, window);
+                        widest = widest.max(f32::from(shaped.width()) + f32::from(style.indent) * 9.0);
+                    }
+                }
+                (c, if widest == 0.0 { s.sheet_ref().cols.default_size() } else { (widest + 10.0).ceil() })
+            })
+            .collect()
+    };
+    state.edit(cx, |s| {
+        let sheet = s.sheet;
+        s.book.transaction(|b| {
+            for (c, width) in widths {
+                b.set_col_width(sheet, c, c, width);
+            }
+        });
+    });
+}
+
+/// Fit rows `first..=last` to the tallest text in them, wrapped text by the
+/// lines it takes in its column (AutoFit Row Height).
+pub fn autofit_rows(state: &Entity<AppState>, first: u32, last: u32, window: &mut Window, cx: &mut App) {
+    let Some(used) = state.read(cx).sheet_ref().used_range() else { return };
+    let last = last.min(used.end.row);
+    if first > last {
+        return;
+    }
+    let heights: Vec<(u32, f32)> = {
+        let s = state.read(cx);
+        let sheet = s.sheet;
+        let shown = s.sheet_ref();
+        let base = shown.rows.default_size();
+        let rows = Range::new(CellRef::new(first, 0), CellRef::new(last, aos_core::MAX_COLS - 1));
+        let mut tallest: std::collections::BTreeMap<u32, f32> = (first..=last).map(|r| (r, 0.0)).collect();
+        for (at, _) in shown.cells_in(rows).take(200_000) {
+            if shown.merge_at(at).is_some() {
+                continue;
+            }
+            let view = s.book.view(sheet, at);
+            let style = s.book.style_at(sheet, at);
+            let line_h = f32::from(font_px(style, 1.0)) * 1.25;
+            if view.text.is_empty() {
+                continue;
+            }
+            let lines = if style.wrap {
+                let width = shown.cols.size(at.col) - 6.0 - f32::from(style.indent) * 9.0;
+                wrap(&view.text, style, s.book.default_font(), 1.0, width.max(1.0), window).len().max(1)
+            } else {
+                view.text.split('\n').count()
+            };
+            let need = line_h * lines as f32 + 1.0;
+            if let Some(t) = tallest.get_mut(&at.row) {
+                *t = t.max(need);
+            }
+        }
+        tallest.into_iter().map(|(r, h)| (r, if h == 0.0 { base } else { h.max(base).ceil() })).collect()
+    };
+    state.edit(cx, |s| {
+        let sheet = s.sheet;
+        s.book.transaction(|b| {
+            for (r, height) in heights {
+                b.set_row_height(sheet, r, r, height);
+            }
+        });
+    });
+}
+
 /// Break `text` into lines no wider than `width`, at spaces where it can.
 fn wrap(
     text: &str,
@@ -920,6 +1011,7 @@ fn paint_sheet(
     let head_h = if picture.show_headings { HEAD_H * scale } else { 0.0 };
     let body_w = width - BAR;
     let body_h = height - BAR;
+    s.view_size.set(((body_w - head_w).max(1.0), (body_h - head_h).max(1.0)));
 
     let mut cols = Vec::new();
     let mut x = head_w;

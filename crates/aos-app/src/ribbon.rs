@@ -378,7 +378,25 @@ impl Ribbon {
             ]),
             col(vec![
                 k.check("align-wrap", "Wrap Text", wrap, act(|s| s.toggle_wrap()), cx),
-                k.check("align-merge", "Merge & Center", merged, act(|s| s.merge_and_centre()), cx),
+                row(vec![
+                    k.check("align-merge", "Merge & Center", merged, act(|s| s.merge_and_centre()), cx),
+                    k.menu(
+                        ("align-merge-menu", "align-merge"), "", SMALL,
+                        vec![
+                            MenuOption::new("align-merge", "Merge & Center", "centre"),
+                            MenuOption::new("align-merge", "Merge Across", "across"),
+                            MenuOption::new("align-merge", "Merge Cells", "cells"),
+                            MenuOption::new("align-merge", "Unmerge Cells", "unmerge"),
+                        ],
+                        |shared, value, _, cx| shared.state.edit(cx, |s| match value {
+                            "across" => s.merge_cells(true),
+                            "cells" => s.merge_cells(false),
+                            "unmerge" => s.unmerge_cells(),
+                            _ => s.merge_and_centre(),
+                        }),
+                        cx,
+                    ),
+                ]),
             ]),
         ]);
 
@@ -473,12 +491,17 @@ impl Ribbon {
                 k.menu(
                     ("cells-insert", "rows-insert"), "Insert", LARGE,
                     vec![
+                        MenuOption::new("rows-insert", "Insert Cells, Shift Down", "cells-down"),
+                        MenuOption::new("cols-insert", "Insert Cells, Shift Right", "cells-right"),
+                        MenuOption::separator(),
                         MenuOption::new("rows-insert", "Insert Sheet Rows", "rows"),
                         MenuOption::new("cols-insert", "Insert Sheet Columns", "cols"),
                         MenuOption::separator(),
                         MenuOption::new("plus", "Insert Sheet", "sheet"),
                     ],
                     |shared, value, _, cx| shared.state.edit(cx, |s| match value {
+                        "cells-down" => s.insert_cells(true),
+                        "cells-right" => s.insert_cells(false),
                         "rows" => s.insert_rows(),
                         "cols" => s.insert_cols(),
                         _ => s.add_sheet(),
@@ -488,12 +511,17 @@ impl Ribbon {
                 k.menu(
                     ("cells-delete", "trash"), "Delete", LARGE,
                     vec![
+                        MenuOption::new("trash", "Delete Cells, Shift Up", "cells-up"),
+                        MenuOption::new("trash", "Delete Cells, Shift Left", "cells-left"),
+                        MenuOption::separator(),
                         MenuOption::new("trash", "Delete Sheet Rows", "rows"),
                         MenuOption::new("trash", "Delete Sheet Columns", "cols"),
                         MenuOption::separator(),
                         MenuOption::new("trash", "Delete Sheet", "sheet"),
                     ],
                     |shared, value, _, cx| shared.state.edit(cx, |s| match value {
+                        "cells-up" => s.delete_cells(true),
+                        "cells-left" => s.delete_cells(false),
                         "rows" => s.delete_rows(),
                         "cols" => s.delete_cols(),
                         _ => {
@@ -507,7 +535,9 @@ impl Ribbon {
                     ("cells-format", "column-settings"), "Format", LARGE,
                     vec![
                         MenuOption::new("column-settings", "Row Height...", "row-height"),
+                        MenuOption::new("column-settings", "AutoFit Row Height", "fit-rows"),
                         MenuOption::new("column-settings", "Column Width...", "col-width"),
+                        MenuOption::new("column-settings", "AutoFit Column Width", "fit-cols"),
                         MenuOption::separator(),
                         MenuOption::new("eye-off", "Hide Rows", "hide-rows"),
                         MenuOption::new("eye-off", "Hide Columns", "hide-cols"),
@@ -518,6 +548,14 @@ impl Ribbon {
                     ],
                     |shared, value, window, cx| match value {
                         "row-height" => shared.state.edit(cx, |s| s.dialog = Some(Dialog::RowHeight)),
+                        "fit-rows" | "fit-cols" => {
+                            let r = shared.state.read(cx).selection.current();
+                            if value == "fit-rows" {
+                                crate::grid::autofit_rows(&shared.state, r.start.row, r.end.row, window, cx);
+                            } else {
+                                crate::grid::autofit_cols(&shared.state, r.start.col, r.end.col, window, cx);
+                            }
+                        }
                         "col-width" => shared.state.edit(cx, |s| s.dialog = Some(Dialog::ColumnWidth)),
                         "hide-rows" => shared.state.edit(cx, |s| s.hide(true)),
                         "hide-cols" => shared.state.edit(cx, |s| s.hide(false)),
@@ -945,6 +983,7 @@ fn view_tab(k: &Kit, cx: &mut App) -> Vec<AnyElement> {
                     cx,
                 ),
                 k.small("view-zoom-100", "scale", "100%", zoom != 100, act(|s| s.zoom = 100), cx),
+                k.small("view-zoom-selection", "zoom-in", "Zoom to Selection", true, act(|s| s.zoom_to_selection()), cx),
             ]),
         ]),
         k.group("Window", vec![k.menu(

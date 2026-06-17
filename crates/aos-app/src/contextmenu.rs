@@ -240,6 +240,11 @@ impl Rows {
 fn cells_menu(rows: &mut Rows, cx: &App) {
     let filtering = rows.shared.state.read(cx).sheet_ref().filter.is_some();
     rows.clipboard(cx);
+    rows.item("rows-insert", "Insert Cells, Shift Down", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.insert_cells(true)), cx);
+    rows.item("cols-insert", "Insert Cells, Shift Right", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.insert_cells(false)), cx);
+    rows.item("trash", "Delete Cells, Shift Up", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.delete_cells(true)), cx);
+    rows.item("trash", "Delete Cells, Shift Left", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.delete_cells(false)), cx);
+    rows.separator();
     rows.item("rows-insert", "Insert Rows", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.insert_rows()), cx);
     rows.item("cols-insert", "Insert Columns", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.insert_cols()), cx);
     rows.item("trash", "Delete Rows", None, true, |shared, _, cx| shared.state.edit(cx, |s| s.delete_rows()), cx);
