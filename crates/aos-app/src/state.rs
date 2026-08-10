@@ -223,8 +223,6 @@ pub enum Dialog {
     ColumnWidth,
     /// Set the height of the selected rows.
     RowHeight,
-    /// The number format, written as a code.
-    FormatCells,
     /// A dialog that lives in its own file under `dialogs/`, found by the
     /// key that file registers; `arg` is the file's own to interpret (which
     /// of its dialogs, which chart). See `dialogs::Panel`.
@@ -420,6 +418,19 @@ pub enum Step {
     Up,
     Right,
     Left,
+}
+
+/// The borders Format Cells sets: each edge given is drawn on that edge of
+/// every selected range (the inside ones between its cells); None leaves
+/// the edge as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct BorderEdits {
+    pub top: Option<aos_core::Border>,
+    pub bottom: Option<aos_core::Border>,
+    pub left: Option<aos_core::Border>,
+    pub right: Option<aos_core::Border>,
+    pub inside_h: Option<aos_core::Border>,
+    pub inside_v: Option<aos_core::Border>,
 }
 
 /// A border preset from the Home tab's Borders menu.
@@ -1332,6 +1343,48 @@ impl AppState {
         let value = self.book.value(self.sheet, self.selection.active).clone();
         let code = step_decimals(&now, by, &value);
         self.set_number_format(&code);
+    }
+
+    /// Format Cells' OK: `change` on every selected cell and the borders it
+    /// asks for, as one undo step.
+    pub fn format_cells(&mut self, change: &dyn Fn(&mut Style), edges: Option<BorderEdits>) {
+        if !self.allowed(Act::Format) {
+            return;
+        }
+        let ranges = self.ranges();
+        let sheet = self.sheet;
+        self.book.transaction(|b| {
+            b.apply_style(sheet, &ranges, change);
+            let Some(e) = edges else { return };
+            for r in &ranges {
+                let (r0, c0, r1, c1) = (r.start.row, r.start.col, r.end.row, r.end.col);
+                let span = |a: u32, b: u32, c: u32, d: u32| Range::new(CellRef::new(a, b), CellRef::new(c, d));
+                if let Some(x) = e.top {
+                    b.apply_style(sheet, &[span(r0, c0, r0, c1)], &|s| s.borders.top = x);
+                }
+                if let Some(x) = e.bottom {
+                    b.apply_style(sheet, &[span(r1, c0, r1, c1)], &|s| s.borders.bottom = x);
+                }
+                if let Some(x) = e.left {
+                    b.apply_style(sheet, &[span(r0, c0, r1, c0)], &|s| s.borders.left = x);
+                }
+                if let Some(x) = e.right {
+                    b.apply_style(sheet, &[span(r0, c1, r1, c1)], &|s| s.borders.right = x);
+                }
+                if let Some(x) = e.inside_h
+                    && r1 > r0
+                {
+                    b.apply_style(sheet, &[span(r0, c0, r1 - 1, c1)], &|s| s.borders.bottom = x);
+                    b.apply_style(sheet, &[span(r0 + 1, c0, r1, c1)], &|s| s.borders.top = x);
+                }
+                if let Some(x) = e.inside_v
+                    && c1 > c0
+                {
+                    b.apply_style(sheet, &[span(r0, c0, r1, c1 - 1)], &|s| s.borders.right = x);
+                    b.apply_style(sheet, &[span(r0, c0 + 1, r1, c1)], &|s| s.borders.left = x);
+                }
+            }
+        });
     }
 
     pub fn borders(&mut self, preset: BorderPreset) {

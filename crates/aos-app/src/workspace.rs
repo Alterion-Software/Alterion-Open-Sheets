@@ -560,7 +560,7 @@ pub fn run_action(shared: &Shared, action: Action, window: &mut Window, cx: &mut
         Action::Bold => state.edit(cx, |s| s.toggle_bold()),
         Action::Italic => state.edit(cx, |s| s.toggle_italic()),
         Action::Underline => state.edit(cx, |s| s.toggle_underline()),
-        Action::FormatCells => state.edit(cx, |s| s.dialog = Some(Dialog::FormatCells)),
+        Action::FormatCells => state.edit(cx, |s| s.dialog = Some(Dialog::Panel { key: crate::dialogs::formatcells::KEY, arg: 0 })),
 
         Action::AutoSum => state.edit(cx, |s| s.autosum("SUM")),
         Action::InsertFunction => state.edit(cx, |s| s.dialog = Some(Dialog::InsertFunction)),

@@ -13,6 +13,7 @@
 //! staying inside the dialog rather than wandering off into the sheet behind.
 
 pub mod chart;
+pub mod formatcells;
 pub mod names;
 pub mod notes;
 pub mod pagesetup;
@@ -91,7 +92,7 @@ pub trait Panel: Any {
 pub type Builder = fn(usize, &mut DialogHost, &mut Window, &mut Context<'_, DialogHost>) -> Box<dyn Panel>;
 
 /// Every dialog that lives in its own file, by key. One line per file.
-const PANELS: [(&str, Builder); 10] = [
+const PANELS: [(&str, Builder); 11] = [
     (rules::KEY, rules::build),         // WP1
     (sort::KEY, sort::build),           // WP2
     (chart::KEY, chart::build),         // WP3
@@ -102,6 +103,7 @@ const PANELS: [(&str, Builder); 10] = [
     (protect::KEY, protect::build),     // WP9
     (names::KEY, names::build),         // WP10
     (paste::KEY, paste::build),         // WP12
+    (formatcells::KEY, formatcells::build),
 ];
 
 /// A callback for a control inside a panel (a select's choice, a tick box)
@@ -239,17 +241,11 @@ impl DialogHost {
     /// Build the form for a dialog that has just opened, filled in from the
     /// selection.
     fn build(&mut self, dialog: &Dialog, window: &mut Window, cx: &mut Context<Self>) -> Form {
-        let (selection, sheet_name, width, height, code) = {
+        let (selection, sheet_name, width, height) = {
             let s = self.shared.state.read(cx);
             let active = s.active();
             let sheet = s.sheet_ref();
-            (
-                s.selection.current(),
-                sheet.name.clone(),
-                sheet.cols.size(active.col),
-                sheet.rows.size(active.row),
-                s.active_style().format_code().to_string(),
-            )
+            (s.selection.current(), sheet.name.clone(), sheet.cols.size(active.col), sheet.rows.size(active.row))
         };
         match dialog {
             Dialog::Find { replace } => {
@@ -274,10 +270,6 @@ impl DialogHost {
             }
             Dialog::RowHeight => {
                 Form::Field { input: self.input("Points", format!("{}", px_to_points(height)), window, cx), error: None }
-            }
-            Dialog::FormatCells => {
-                let code = if code.is_empty() { "General".to_string() } else { code };
-                Form::Field { input: self.input("Format code", code, window, cx), error: None }
             }
             Dialog::DefineName => {
                 let refers = format!("={}!{}", quote_sheet(&sheet_name), crate::state::absolute(selection));
@@ -341,7 +333,6 @@ impl DialogHost {
             Dialog::GoTo => self.apply_go_to(window, cx),
             Dialog::RenameSheet(index) => self.apply_rename(index, window, cx),
             Dialog::ColumnWidth | Dialog::RowHeight => self.apply_size(window, cx),
-            Dialog::FormatCells => self.apply_format(window, cx),
             Dialog::DefineName => self.apply_name(window, cx),
             Dialog::InsertFunction => self.apply_function(window, cx),
             Dialog::Panel { .. } => self.confirm_panel(window, cx),
@@ -443,7 +434,6 @@ impl DialogHost {
             Dialog::RenameSheet(_) => self.one_field("Rename Sheet", "Sheet name", form, cx),
             Dialog::ColumnWidth => self.one_field("Column Width", "Column width (characters)", form, cx),
             Dialog::RowHeight => self.one_field("Row Height", "Row height (points)", form, cx),
-            Dialog::FormatCells => self.format_cells(form, cx),
             Dialog::DefineName => self.define_name(form, cx),
             Dialog::InsertFunction => self.insert_function(form, cx),
             Dialog::Panel { .. } => match form {
@@ -759,81 +749,6 @@ impl DialogHost {
 
     /// Format Cells, Number tab: the categories Excel lists, the code they
     /// stand for, and the active cell as it would look.
-    fn format_cells(&mut self, form: &mut Form, cx: &mut Context<Self>) -> Shape {
-        let c = *cx.colours();
-        let Form::Field { input, error } = form else { return Shape::new("Format Cells", 480.0, div()) };
-        let code = input.read(cx).text().to_string();
-        let sample = {
-            let s = self.shared.state.read(cx);
-            let value = s.book.value(s.sheet, s.active()).clone();
-            aos_core::numfmt::format_value(&value, &code, s.book.date1904()).text
-        };
-        let categories = crate::ribbon::NUMBER_FORMATS.iter().enumerate().map(|(index, (name, preset))| {
-            let chosen = *preset == code;
-            let (input, preset) = (input.clone(), *preset);
-            div()
-                .id(("format-category", index))
-                .px(px(8.0))
-                .py(px(3.0))
-                .rounded(px(3.0))
-                .when(chosen, |d| d.bg(c.accent_dim).text_color(c.accent_bright))
-                .hover(move |s| s.bg(c.hover))
-                .on_click(move |_, _, cx| input.update(cx, |input, cx| input.set_text(preset, cx)))
-                .child(*name)
-        });
-        let body = div()
-            .flex()
-            .gap(px(14.0))
-            .child(
-                div()
-                    .w(px(140.0))
-                    .flex_none()
-                    .border_1()
-                    .border_color(c.line)
-                    .rounded(px(4.0))
-                    .p(px(4.0))
-                    .children(categories),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().text_color(c.ink_soft).mb(px(4.0)).child("Sample"))
-                    .child(
-                        div()
-                            .px(px(8.0))
-                            .py(px(5.0))
-                            .mb(px(12.0))
-                            .border_1()
-                            .border_color(c.line)
-                            .rounded(px(3.0))
-                            .bg(c.paper)
-                            .min_h(px(28.0))
-                            .child(sample),
-                    )
-                    .child(div().text_color(c.ink_soft).mb(px(4.0)).child("Type"))
-                    .child(input.clone())
-                    .when_some(error.clone(), |d, error| d.child(problem(error, c)))
-                    .child(hint(
-                        "Sections are separated by semicolons: positive; negative; zero; text. \
-                         0 and # are digits, a comma groups thousands, % multiplies by 100, \
-                         and d, m, y, h and s are parts of a date or time.",
-                        c,
-                    )),
-            );
-        Shape::new("Format Cells", 520.0, body).foot(self.cancel_button(cx)).foot(self.ok_button("OK", cx))
-    }
-
-    fn apply_format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let code = self.field_text(cx);
-        if code.is_empty() {
-            self.refuse("Type a number format, or pick one from the list.", cx);
-            return;
-        }
-        self.shared.state.edit(cx, |s| s.set_number_format(&code));
-        self.dismiss(window, cx);
-    }
-
     // ------------------------------------------------------- Define Name
 
     fn define_name(&mut self, form: &mut Form, cx: &mut Context<Self>) -> Shape {

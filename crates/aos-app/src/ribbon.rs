@@ -318,8 +318,15 @@ impl Ribbon {
                 MenuOption::new("borders", "All Borders", "all"),
                 MenuOption::new("borders", "Outside Borders", "outside"),
                 MenuOption::new("borders", "Thick Box Border", "thick"),
+                MenuOption::separator(),
+                MenuOption::new("borders", "More Borders...", "more"),
             ],
             |shared, value, _, cx| {
+                if value == "more" {
+                    let page = crate::dialogs::formatcells::BORDER;
+                    shared.state.edit(cx, |s| s.dialog = Some(Dialog::Panel { key: crate::dialogs::formatcells::KEY, arg: page }));
+                    return;
+                }
                 let preset = match value {
                     "bottom" => BorderPreset::Bottom,
                     "top" => BorderPreset::Top,
@@ -674,6 +681,30 @@ impl Ribbon {
                         Paint::Fill => "No Fill",
                     })
             };
+            let more = {
+                let (state, close) = (self.shared.state.clone(), close.clone());
+                let page = match paint {
+                    Paint::Text => crate::dialogs::formatcells::FONT,
+                    Paint::Fill => crate::dialogs::formatcells::FILL,
+                };
+                div()
+                    .id("colour-more")
+                    .w_full()
+                    .py(px(3.0))
+                    .rounded(px(4.0))
+                    .text_center()
+                    .whitespace_nowrap()
+                    .text_size(px(10.5))
+                    .text_color(c.ink_soft)
+                    .hover(move |s| s.bg(c.hover).text_color(c.ink))
+                    .on_click(move |_, _, cx| {
+                        close(cx);
+                        state.edit(cx, |s| {
+                            s.dialog = Some(Dialog::Panel { key: crate::dialogs::formatcells::KEY, arg: page })
+                        });
+                    })
+                    .child("More Colours...")
+            };
             let dismiss = close.clone();
             crate::floating::popover_below(
                 div()
@@ -682,7 +713,8 @@ impl Ribbon {
                     .flex_col()
                     .gap(px(7.0))
                     .child(div().w(px(114.0)).flex().flex_wrap().gap(px(5.0)).children(chips))
-                    .child(clear),
+                    .child(clear)
+                    .child(more),
                 move |_, cx| dismiss(cx),
                 cx,
             )

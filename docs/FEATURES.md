@@ -43,13 +43,13 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Paste Special, Paste Link | done | `app/clipboard.rs`, `core/paste.rs` | Values, formats, transpose, skip blanks, operations |
 | Format Painter | done | `app/clipboard.rs` | Double click locks it on |
 | Font, size, bold, italic, underline, strike | done | `app/ribbon.rs` | |
-| Borders | partial | `app/ribbon.rs` | Presets; no line style picker or Draw Borders |
-| Fill and font colour | partial | `app/ribbon.rs` | Fixed palette; no More Colours |
+| Borders | done | `app/ribbon.rs`, `app/dialogs/formatcells.rs` | Presets, and More Borders for line style, colour, outline and inside edges; no Draw Borders pen |
+| Fill and font colour | done | `app/ribbon.rs`, `app/dialogs/formatcells.rs` | Palette, and More Colours for any #RRGGBB |
 | Alignment, indent, wrap | done | `app/ribbon.rs`, `app/grid.rs` | |
-| Merge & Center | partial | `app/state.rs` | No Merge Across or Unmerge menu |
-| Orientation (rotated text) | missing | | |
+| Merge & Center, Merge Across, Merge Cells, Unmerge | done | `app/state.rs`, `app/ribbon.rs` | |
+| Orientation (rotated text) | missing | | gpui draws no rotated text; the angle is not kept either |
 | Number format box, decimals | done | `core/numfmt.rs` | |
-| Format Cells dialog | partial | `app/dialogs.rs` | Number page only |
+| Format Cells dialog | done | `app/dialogs/formatcells.rs` | Number, Alignment, Font, Border, Fill, Protection; applies only what changed |
 | Conditional Formatting | done | `core/rules.rs`, `app/rules.rs` | Icon sets drawn as a coloured dot |
 | Format as Table | done | `app/tables.rs`, `core/table.rs` | |
 | Cell Styles | missing | | |
@@ -57,7 +57,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Insert and delete shifted cells | done | `core/structure.rs` (`insert_cells`, `delete_cells`) | Shift down, right, up, left; references follow |
 | Row height, column width, hide, unhide | done | `app/dialogs.rs` | |
 | AutoFit column | done | `app/grid.rs` | |
-| AutoFit row | missing | | |
+| AutoFit row | done | `app/grid.rs` (`autofit_rows`) | Wrapped text counted by the lines it takes |
 | AutoSum | done | `core/edit.rs` | |
 | Fill Down, Right, series | done | `core/edit.rs` | |
 | Flash Fill | missing | | |
@@ -143,7 +143,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Page Layout view | missing | | |
 | Gridlines, formula bar, headings | done | `app/ribbon.rs` | |
 | Zoom, 100% | done | `app/state.rs` | |
-| Zoom to Selection | missing | | |
+| Zoom to Selection | done | `app/state.rs` | |
 | Freeze Panes | done | `app/grid.rs` | |
 | Split, New Window, Arrange | missing | | |
 | Light and dark theme | done | `app/theme.rs` | |
@@ -163,6 +163,6 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 
 | State | Rows |
 | --- | --- |
-| done | 68 |
-| partial | 12 |
-| missing | 20 |
+| done | 74 |
+| partial | 8 |
+| missing | 18 |
