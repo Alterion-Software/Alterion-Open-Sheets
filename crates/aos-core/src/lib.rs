@@ -68,7 +68,7 @@ pub mod templates;
 mod value;
 
 pub use addr::{CellRef, MAX_COLS, MAX_ROWS, Range, col_index, col_name};
-pub use book::{Book, BookParts, CellView, Clear, Clip, DefinedName, FindOptions, SheetMeta};
+pub use book::{Book, BookParts, CalcOptions, CellView, Clear, Clip, DefinedName, FindOptions, SheetMeta};
 pub use decor::{DataBar, Decoration};
 pub use io::{FileFormat, open, save};
 pub use numfmt::Formatted;

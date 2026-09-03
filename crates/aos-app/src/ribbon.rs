@@ -898,6 +898,13 @@ fn start_function(shared: &Shared, name: &str, window: &mut Window, cx: &mut App
 
 fn formulas_tab(k: &Kit, cx: &mut App) -> Vec<AnyElement> {
     let show_formulas = k.host.state.read(cx).show_formulas;
+    let calc = k.host.state.read(cx).book.calc_options();
+    let calc_options = vec![
+        MenuOption::new("calculate", "Automatic", "auto").checked(!calc.manual),
+        MenuOption::new("calculate", "Manual", "manual").checked(calc.manual),
+        MenuOption::separator(),
+        MenuOption::new("calculate", "Enable Iterative Calculation", "iterate").checked(calc.iterate),
+    ];
     let mut library: Vec<AnyElement> = LIBRARY
         .iter()
         .map(|(id, caption, names)| {
@@ -926,6 +933,19 @@ fn formulas_tab(k: &Kit, cx: &mut App) -> Vec<AnyElement> {
                 act(|s| s.show_formulas = !s.show_formulas), cx),
         ])].into_iter().chain(slot(Slot::FormulasAuditing, k, cx)).collect()),
         k.group("Calculation", vec![
+            k.menu(
+                ("formulas-calc-options", "calculate"), "Calculation Options", LARGE, calc_options,
+                |shared, value, _, cx| shared.state.edit(cx, |s| {
+                    let mut o = s.book.calc_options();
+                    match value {
+                        "auto" => o.manual = false,
+                        "manual" => o.manual = true,
+                        _ => o.iterate = !o.iterate,
+                    }
+                    s.book.set_calc_options(o);
+                }),
+                cx,
+            ),
             k.big("formulas-calc", "calculate", "Calculate Now", true, key(Action::Recalculate), cx),
         ]),
     ]

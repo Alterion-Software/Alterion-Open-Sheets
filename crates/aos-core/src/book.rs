@@ -213,6 +213,30 @@ pub struct Book {
     /// Formulas whose spills a write took back, and the cells they emptied,
     /// to recalculate when the edit commits.
     spill_dirty: Vec<(usize, CellRef)>,
+    /// Under manual calculation: edits have been made since the last full
+    /// recalculation, so results may be out of date.
+    stale: bool,
+}
+
+/// Formulas > Calculation Options and File > Options > Formulas: how and
+/// when the workbook recalculates. Saved in the workbook's `calcPr`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CalcOptions {
+    /// Recalculate only on F9 (Calculate Now).
+    pub manual: bool,
+    /// Work circular references out by repeating them, instead of showing
+    /// them as errors.
+    pub iterate: bool,
+    /// At most this many repeats.
+    pub max_iterations: u32,
+    /// Stop repeating once no result moves by more than this.
+    pub max_change: f64,
+}
+
+impl Default for CalcOptions {
+    fn default() -> Self {
+        CalcOptions { manual: false, iterate: false, max_iterations: 100, max_change: 0.001 }
+    }
 }
 
 impl Default for Book {
@@ -291,6 +315,7 @@ impl Book {
             rng: seed | 1,
             spills: Default::default(),
             spill_dirty: Vec::new(),
+            stale: false,
         }
     }
 
@@ -582,9 +607,16 @@ impl Book {
     }
 
     fn after_changes(&mut self, changes: &[Change], structural: bool) {
+        let manual = self.calc_options().manual;
         if structural {
             self.spill_dirty.clear();
-            self.recalc_all();
+            if manual {
+                // The graph follows the moved formulas; their results wait.
+                self.rebuild_graph();
+                self.stale = true;
+            } else {
+                self.recalc_all();
+            }
             return;
         }
         let mut touched = std::mem::take(&mut self.spill_dirty);
@@ -598,7 +630,60 @@ impl Book {
         for &(s, c) in &touched {
             self.update_graph(s, c);
         }
+        if manual {
+            self.stale = !touched.is_empty() || self.stale;
+            return;
+        }
         self.recalc(&touched, false);
+    }
+
+    /// How the workbook recalculates.
+    pub fn calc_options(&self) -> CalcOptions {
+        let mut o = CalcOptions::default();
+        for (k, v) in &self.kept.calc {
+            match k.as_str() {
+                "calcMode" => o.manual = v == "manual",
+                "iterate" => o.iterate = v == "1" || v == "true",
+                "iterateCount" => o.max_iterations = v.parse().unwrap_or(o.max_iterations),
+                "iterateDelta" => o.max_change = v.parse().unwrap_or(o.max_change),
+                _ => {}
+            }
+        }
+        o
+    }
+
+    /// Change how the workbook recalculates. Not an undo step, as in Excel.
+    /// Going back to automatic recalculates at once.
+    pub fn set_calc_options(&mut self, o: CalcOptions) {
+        let was = self.calc_options();
+        let keep: Vec<(String, String)> = std::mem::take(&mut self.kept.calc)
+            .into_iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "calcMode" | "iterate" | "iterateCount" | "iterateDelta"))
+            .collect();
+        self.kept.calc = keep;
+        if o.manual {
+            self.kept.calc.push(("calcMode".into(), "manual".into()));
+        }
+        if o.iterate {
+            self.kept.calc.push(("iterate".into(), "1".into()));
+        }
+        let d = CalcOptions::default();
+        if o.max_iterations != d.max_iterations {
+            self.kept.calc.push(("iterateCount".into(), o.max_iterations.to_string()));
+        }
+        if o.max_change != d.max_change {
+            self.kept.calc.push(("iterateDelta".into(), o.max_change.to_string()));
+        }
+        if !o.manual && ((was.manual && self.stale) || was.iterate != o.iterate) {
+            self.recalc_all();
+        }
+        self.generation += 1;
+    }
+
+    /// Whether results may be out of date under manual calculation, as the
+    /// status bar's "Calculate" says.
+    pub fn needs_calc(&self) -> bool {
+        self.stale
     }
 
     /// Bring the graph's entry for one cell in line with its formula.
@@ -709,6 +794,13 @@ impl Book {
     /// of them: after loading, after structural edits, and for F9.
     pub fn recalc_all(&mut self) {
         self.spills.clear_all(&mut self.sheets);
+        self.rebuild_graph();
+        self.recalc(&[], true);
+        self.stale = false;
+        self.generation += 1;
+    }
+
+    fn rebuild_graph(&mut self) {
         self.calc.clear();
         for s in 0..self.sheets.len() {
             let formulas: Vec<(CellRef, String)> =
@@ -718,8 +810,6 @@ impl Book {
                 self.calc.set(s, c, parsed);
             }
         }
-        self.recalc(&[], true);
-        self.generation += 1;
     }
 
     /// Recalculate what depends on `changed` (or everything).
@@ -748,7 +838,21 @@ impl Book {
             return spilled;
         }
         let now = self.now_serial();
-        for step in plan {
+        let opts = self.calc_options();
+        let mut plan = plan.into_iter().peekable();
+        while let Some(step) = plan.next() {
+            if opts.iterate
+                && let Step::Circular(first) = step
+            {
+                // The whole circle, repeated until it settles.
+                let mut group = vec![first];
+                while let Some(Step::Circular(f)) = plan.peek() {
+                    group.push(*f);
+                    plan.next();
+                }
+                self.iterate(&group, opts, now);
+                continue;
+            }
             let (fid, circular) = match step {
                 Step::Eval(f) => (f, false),
                 Step::Circular(f) => (f, true),
@@ -770,6 +874,31 @@ impl Book {
             }
         }
         spilled
+    }
+
+    /// Evaluate a circle of formulas over and over, each from the others'
+    /// last results, until no number moves by more than the allowed change
+    /// or the repeats run out, as Excel's iterative calculation does.
+    fn iterate(&mut self, group: &[crate::calc::Fid], opts: CalcOptions, now: f64) {
+        for _ in 0..opts.max_iterations.max(1) {
+            let mut moved: f64 = 0.0;
+            for &fid in group {
+                let (s, c, expr) = self.calc.slot(fid);
+                let mut cx = Ctx { sheets: &self.sheets, sheet: s, cell: c, date1904: self.date1904, now, rng: &mut self.rng };
+                let v = cx.eval_top(expr);
+                if let Some(cell) = self.sheets[s].get_mut(c) {
+                    moved = moved.max(match (&cell.value, &v) {
+                        (Value::Number(a), Value::Number(b)) => (a - b).abs(),
+                        (a, b) if a == b => 0.0,
+                        _ => f64::INFINITY,
+                    });
+                    cell.value = v;
+                }
+            }
+            if moved <= opts.max_change {
+                break;
+            }
+        }
     }
 
     /// Parse formula source as it would be stored in a cell.

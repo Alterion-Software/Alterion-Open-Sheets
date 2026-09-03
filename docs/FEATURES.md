@@ -108,7 +108,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Autocomplete and argument tips | done | `app/autocomplete.rs` | |
 | Trace, Evaluate Formula, Watch, Error Checking | done | `app/audit.rs` | |
 | Calculate Now | done | `core/book.rs` | |
-| Manual calculation, iterative calculation | missing | | |
+| Manual calculation, iterative calculation | done | `core/book.rs` (`CalcOptions`), `app/ribbon.rs` | Calculation Options menu; status bar says Calculate; saved in `calcPr` |
 
 ## Data
 
@@ -163,6 +163,6 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 
 | State | Rows |
 | --- | --- |
-| done | 74 |
+| done | 75 |
 | partial | 8 |
-| missing | 18 |
+| missing | 17 |

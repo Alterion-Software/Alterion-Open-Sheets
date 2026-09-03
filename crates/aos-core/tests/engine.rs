@@ -600,3 +600,36 @@ fn a_plain_range_spills_like_excel_365() {
     set(&mut b, "A2", "5");
     assert_eq!(val(&b, "B2"), Value::Number(5.0));
 }
+
+// ------------------------------------------------------------ calculation options
+
+#[test]
+fn manual_calculation_waits_for_calculate_now() {
+    let mut b = Book::new();
+    set(&mut b, "A1", "1");
+    set(&mut b, "B1", "=A1*10");
+    b.set_calc_options(aos_core::CalcOptions { manual: true, ..Default::default() });
+    set(&mut b, "A1", "2");
+    assert_eq!(val(&b, "B1"), Value::Number(10.0), "not yet");
+    assert!(b.needs_calc());
+    b.recalc_all();
+    assert_eq!(val(&b, "B1"), Value::Number(20.0));
+    assert!(!b.needs_calc());
+    set(&mut b, "A1", "3");
+    b.set_calc_options(aos_core::CalcOptions::default());
+    assert_eq!(val(&b, "B1"), Value::Number(30.0), "back to automatic catches up");
+}
+
+#[test]
+fn iterative_calculation_settles_a_circle() {
+    let mut b = Book::new();
+    b.set_calc_options(aos_core::CalcOptions { iterate: true, max_iterations: 100, max_change: 0.0001, ..Default::default() });
+    // A1 = 1 + A1 / 2 settles at 2.
+    set(&mut b, "A1", "=1+A1/2");
+    match val(&b, "A1") {
+        Value::Number(n) => assert!((n - 2.0).abs() < 0.001, "{n}"),
+        v => panic!("{v:?}"),
+    }
+    let opts = b.calc_options();
+    assert!(opts.iterate && !opts.manual);
+}

@@ -307,6 +307,7 @@ impl Workspace {
 
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let c = *cx.colours();
+        let needs_calc = self.state().read(cx).book.needs_calc();
         let (status, zoom, available, dirty, summary, editing) = {
             let s = self.state().read(cx);
             (
@@ -355,6 +356,7 @@ impl Workspace {
             .child(chip(mode.into()))
             .child(chip(status))
             .when(dirty, |bar| bar.child(chip("Unsaved changes".into())))
+            .when(needs_calc, |bar| bar.child(chip("Calculate".into())))
             .child(div().flex_1())
             // What Excel puts here: the sum, average and count of what is
             // selected, once more than one cell is.
