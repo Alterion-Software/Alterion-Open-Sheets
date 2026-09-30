@@ -929,6 +929,44 @@ impl AppState {
         }
     }
 
+    /// Go To Special: select the cells of the selection (the whole sheet when
+    /// one cell is selected) that `kind` picks. False, with the selection
+    /// left alone, when there are none.
+    pub fn go_to_special(&mut self, kind: Special) -> bool {
+        let sheet = self.sheet;
+        let current = self.selection.current();
+        let area = if current.area() > 1 {
+            current
+        } else {
+            Range::new(CellRef::new(0, 0), CellRef::new(aos_core::MAX_ROWS - 1, aos_core::MAX_COLS - 1))
+        };
+        let ranges = match kind {
+            Special::CurrentRegion => vec![current_region(self.sheet_ref(), self.selection.active)],
+            Special::LastCell => match self.sheet_ref().used_range() {
+                Some(u) => vec![Range::cell(u.end)],
+                None => vec![Range::cell(CellRef::new(0, 0))],
+            },
+            Special::VisibleCells => {
+                let s = self.sheet_ref();
+                let used = s.used_range().and_then(|u| u.intersection(&area)).unwrap_or(current);
+                let rows: Vec<u32> = (used.start.row..=used.end.row).filter(|r| !s.rows.is_hidden(*r)).collect();
+                let cols: Vec<u32> = (used.start.col..=used.end.col).filter(|c| !s.cols.is_hidden(*c)).collect();
+                if rows.len() as u64 * cols.len() as u64 > 2_000_000 {
+                    vec![used]
+                } else {
+                    cells_to_ranges(rows.iter().flat_map(|&r| cols.iter().map(move |&c| CellRef::new(r, c))).collect())
+                }
+            }
+            _ => cells_to_ranges(special_cells(&self.book, sheet, area, kind)),
+        };
+        if ranges.is_empty() {
+            return false;
+        }
+        let active = ranges[0].start;
+        self.selection = Selection { ranges, active, anchor: active };
+        true
+    }
+
     /// Select a range, with the active cell at its top left.
     pub fn select_range(&mut self, range: Range) {
         self.selection = Selection { ranges: vec![range], active: range.start, anchor: range.start };
@@ -2225,6 +2263,96 @@ pub fn absolute(range: Range) -> String {
 
 /// The block of filled cells around `cell`, bounded by empty rows and columns,
 /// which is what Excel's Ctrl+A and Sort pick when one cell is selected.
+/// What Go To Special selects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Special {
+    Notes,
+    Constants,
+    Formulas,
+    Errors,
+    Blanks,
+    CurrentRegion,
+    LastCell,
+    VisibleCells,
+}
+
+impl Special {
+    pub const ALL: [(Special, &'static str); 8] = [
+        (Special::Notes, "Notes and comments"),
+        (Special::Constants, "Constants"),
+        (Special::Formulas, "Formulas"),
+        (Special::Errors, "Formulas that give errors"),
+        (Special::Blanks, "Blanks"),
+        (Special::CurrentRegion, "Current region"),
+        (Special::LastCell, "Last cell"),
+        (Special::VisibleCells, "Visible cells only"),
+    ];
+}
+
+/// Cells as ranges: runs along each row, then runs of rows with the same
+/// columns joined into blocks, so a column of blanks is one range.
+pub fn cells_to_ranges(mut cells: Vec<CellRef>) -> Vec<Range> {
+    cells.sort_by_key(|c| (c.row, c.col));
+    cells.dedup();
+    let mut runs: Vec<Range> = Vec::new();
+    for c in cells {
+        match runs.last_mut() {
+            Some(r) if r.end.row == c.row && r.end.col + 1 == c.col => r.end.col = c.col,
+            _ => runs.push(Range::cell(c)),
+        }
+    }
+    let mut blocks: Vec<Range> = Vec::new();
+    for run in runs {
+        if let Some(b) = blocks
+            .iter_mut()
+            .rev()
+            .take_while(|b| b.end.row + 1 >= run.start.row)
+            .find(|b| b.end.row + 1 == run.start.row && b.start.col == run.start.col && b.end.col == run.end.col)
+        {
+            b.end.row = run.end.row;
+        } else {
+            blocks.push(run);
+        }
+    }
+    blocks
+}
+
+/// Every cell of `area` on `sheet` that `kind` picks.
+pub fn special_cells(book: &Book, sheet: usize, area: Range, kind: Special) -> Vec<CellRef> {
+    let s = book.sheet(sheet);
+    match kind {
+        Special::Notes => {
+            let n = &s.notes;
+            n.notes.keys().chain(n.threads.keys()).copied().filter(|c| area.contains(*c)).collect()
+        }
+        Special::Constants => s.cells_in(area).filter(|(_, c)| c.formula.is_none() && c.value != aos_core::Value::Empty).map(|(at, _)| at).collect(),
+        Special::Formulas => s.cells_in(area).filter(|(_, c)| c.formula.is_some()).map(|(at, _)| at).collect(),
+        Special::Errors => s
+            .cells_in(area)
+            .filter(|(_, c)| c.formula.is_some() && matches!(c.value, aos_core::Value::Error(_)))
+            .map(|(at, _)| at)
+            .collect(),
+        Special::Blanks => {
+            // Blanks within the cells in use, not the million rows below.
+            let Some(used) = s.used_range().and_then(|u| u.intersection(&area)) else { return Vec::new() };
+            if used.area() > 2_000_000 {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            for row in used.start.row..=used.end.row {
+                for col in used.start.col..=used.end.col {
+                    let at = CellRef::new(row, col);
+                    if s.get(at).is_none_or(|c| c.value == aos_core::Value::Empty && c.formula.is_none()) {
+                        out.push(at);
+                    }
+                }
+            }
+            out
+        }
+        Special::CurrentRegion | Special::LastCell | Special::VisibleCells => Vec::new(),
+    }
+}
+
 pub fn current_region(sheet: &aos_core::Sheet, cell: CellRef) -> Range {
     let filled = |r: Range| sheet.cells_in(r).any(|(_, c)| c.value != aos_core::Value::Empty || c.formula.is_some());
     let mut range = Range::cell(cell);
@@ -2447,6 +2575,36 @@ mod tests {
 
     fn cell(at: &str) -> CellRef {
         CellRef::parse(at).expect("a cell reference")
+    }
+
+    #[test]
+    fn cells_join_into_blocks() {
+        let cells = ["A1", "B1", "A2", "B2", "D2", "A4"].map(cell).to_vec();
+        let got: Vec<String> = cells_to_ranges(cells).iter().map(|r| r.a1()).collect();
+        assert_eq!(got, vec!["A1:B2", "D2", "A4"]);
+    }
+
+    #[test]
+    fn go_to_special_finds_formulas_constants_and_blanks() {
+        let mut s = fresh();
+        s.book.set_input(0, cell("A1"), "1").unwrap();
+        s.book.set_input(0, cell("A2"), "=A1/0").unwrap();
+        s.book.set_input(0, cell("B3"), "x").unwrap();
+        assert!(s.go_to_special(Special::Formulas));
+        assert_eq!(s.selection.ranges, vec![Range::cell(cell("A2"))]);
+        s.select_range(Range::cell(cell("A1")));
+        assert!(s.go_to_special(Special::Constants));
+        assert_eq!(s.selection.ranges.len(), 2);
+        s.select_range(Range::cell(cell("A1")));
+        assert!(s.go_to_special(Special::Errors));
+        s.select_range(Range::cell(cell("A1")));
+        assert!(s.go_to_special(Special::Blanks));
+        let blanks: Vec<String> = s.selection.ranges.iter().map(|r| r.a1()).collect();
+        assert_eq!(blanks, vec!["B1:B2", "A3"]);
+        s.select_range(Range::cell(cell("A1")));
+        assert!(!s.go_to_special(Special::Notes));
+        assert!(s.go_to_special(Special::LastCell));
+        assert_eq!(s.selection.active, cell("B3"));
     }
 
     fn range(at: &str) -> Range {

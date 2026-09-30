@@ -480,8 +480,13 @@ impl Ribbon {
                     MenuOption::new("search", "Find...", "find"),
                     MenuOption::new("replace", "Replace...", "replace"),
                     MenuOption::new("goto", "Go To...", "goto"),
+                    MenuOption::new("goto", "Go To Special...", "special"),
                 ],
                 |shared, value, window, cx| {
+                    if value == "special" {
+                        shared.state.edit(cx, |s| s.dialog = Some(Dialog::Panel { key: crate::dialogs::gotospecial::KEY, arg: 0 }));
+                        return;
+                    }
                     let action = match value {
                         "replace" => Action::Replace,
                         "goto" => Action::GoTo,

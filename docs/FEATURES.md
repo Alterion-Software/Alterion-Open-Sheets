@@ -64,7 +64,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Clear | done | `core/edit.rs` | Clear All also removes notes, threads and links |
 | Sort and Filter | done | `core/data.rs`, `app/filter.rs`, `app/dialogs/sort.rs` | Multi-key sort, filter drop-downs |
 | Find, Replace, Go To | done | `app/dialogs.rs` | |
-| Go To Special | missing | | |
+| Go To Special | done | `app/dialogs/gotospecial.rs`, `app/state.rs` | Notes, constants, formulas, errors, blanks, current region, last cell, visible cells |
 
 ## Insert
 
@@ -163,6 +163,6 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 
 | State | Rows |
 | --- | --- |
-| done | 75 |
+| done | 76 |
 | partial | 8 |
-| missing | 17 |
+| missing | 16 |
