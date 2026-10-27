@@ -71,7 +71,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Feature | State | Owner | Note |
 | --- | --- | --- | --- |
 | Table | done | `app/tables.rs` | |
-| PivotTable | missing | `core/pivot.rs`, `app/pivotpane.rs` | Stubs only |
+| PivotTable | done | `core/pivot.rs`, `app/dialogs/pivot.rs`, `app/pivotpane.rs` | Rows, columns, values (Sum, Count, Average, Max, Min, Product, Count Numbers), filters, grand totals, refresh; report saved as cells, no pivot parts in .xlsx; fields set in a dialog, not a drag pane |
 | Charts | partial | `core/chart/`, `app/chart/` | Column, bar, line, area, pie, doughnut, scatter |
 | Pictures, shapes, icons | missing | `core/io/keep.rs` | Kept on round trip, not shown |
 | Sparklines | missing | | Kept on round trip |
@@ -163,6 +163,6 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 
 | State | Rows |
 | --- | --- |
-| done | 76 |
+| done | 77 |
 | partial | 8 |
-| missing | 16 |
+| missing | 15 |

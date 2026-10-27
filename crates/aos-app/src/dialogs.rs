@@ -1107,7 +1107,7 @@ gpui::actions!(dialogs, [ConfirmDialog]);
 
 /// A sheet name as a reference writes it: quoted when it has anything but
 /// letters, digits and underscores, with its own quotes doubled.
-fn quote_sheet(name: &str) -> String {
+pub(crate) fn quote_sheet(name: &str) -> String {
     if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
         name.to_string()
     } else {

@@ -220,6 +220,11 @@ impl Rows {
 // ---------------------------------------------------------------- menus
 
 impl Rows {
+    /// The workspace the menu belongs to.
+    pub fn shared(&self) -> &Shared {
+        &self.shared
+    }
+
     /// A row that runs an action, with the shortcut the keymap binds to it.
     pub fn action(&mut self, glyph: &'static str, label: &'static str, action: Action, cx: &App) {
         let shortcut = self.shared.state.read(cx).keys.binding(action);
