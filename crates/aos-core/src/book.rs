@@ -99,6 +99,8 @@ pub struct SheetMeta {
     pub pivots: crate::pivot::SheetPivots,
     pub protection: Option<crate::protect::SheetProtection>,
     pub print: crate::print::SheetPrint,
+    /// Outline levels and what the file had that is kept as it was (WP11).
+    pub kept: crate::io::keep::SheetKept,
 }
 
 impl SheetMeta {
@@ -121,12 +123,13 @@ impl SheetMeta {
             pivots: s.pivots.clone(),
             protection: s.protection.clone(),
             print: s.print.clone(),
+            kept: s.kept.clone(),
         }
     }
 
     /// The parts that follow the sheet's shape, for `structure.rs`.
-    pub(crate) fn parts_mut(&mut self) -> [&mut dyn SheetPart; 6] {
-        [&mut self.rules, &mut self.tables, &mut self.notes, &mut self.drawings, &mut self.pivots, &mut self.print]
+    pub(crate) fn parts_mut(&mut self) -> [&mut dyn SheetPart; 7] {
+        [&mut self.rules, &mut self.tables, &mut self.notes, &mut self.drawings, &mut self.pivots, &mut self.print, &mut self.kept]
     }
 
     fn put(self, s: &mut Sheet) {
@@ -147,6 +150,7 @@ impl SheetMeta {
         s.pivots = self.pivots;
         s.protection = self.protection;
         s.print = self.print;
+        s.kept = self.kept;
     }
 }
 

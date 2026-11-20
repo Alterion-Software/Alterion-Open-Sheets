@@ -24,6 +24,7 @@ mod grid;
 mod identity;
 mod keymap;
 mod notes;
+mod outline;
 mod pagelayout;
 mod pivotpane;
 mod preview;

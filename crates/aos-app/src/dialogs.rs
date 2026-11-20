@@ -23,6 +23,7 @@ pub mod pivot;
 pub mod protect;
 pub mod rules;
 pub mod sort;
+pub mod subtotal;
 pub mod table;
 
 use std::any::Any;
@@ -93,7 +94,7 @@ pub trait Panel: Any {
 pub type Builder = fn(usize, &mut DialogHost, &mut Window, &mut Context<'_, DialogHost>) -> Box<dyn Panel>;
 
 /// Every dialog that lives in its own file, by key. One line per file.
-const PANELS: [(&str, Builder); 12] = [
+const PANELS: [(&str, Builder); 13] = [
     (rules::KEY, rules::build),         // WP1
     (sort::KEY, sort::build),           // WP2
     (chart::KEY, chart::build),         // WP3
@@ -106,6 +107,7 @@ const PANELS: [(&str, Builder); 12] = [
     (paste::KEY, paste::build),         // WP12
     (formatcells::KEY, formatcells::build),
     (gotospecial::KEY, gotospecial::build),
+    (subtotal::KEY, subtotal::build),
 ];
 
 /// A callback for a control inside a panel (a select's choice, a tick box)

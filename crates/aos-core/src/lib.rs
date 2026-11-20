@@ -54,6 +54,7 @@ mod input;
 pub mod io;
 pub mod notes;
 pub mod numfmt;
+pub mod outline;
 pub mod paste;
 pub mod pivot;
 pub mod print;

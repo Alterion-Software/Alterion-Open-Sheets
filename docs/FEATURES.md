@@ -119,7 +119,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Remove Duplicates | done | `core/data.rs` | |
 | Data Validation | done | `core/rules.rs` | Paste skips the check |
 | Advanced Filter | missing | | |
-| Group, Ungroup, Subtotal outline | missing | | |
+| Group, Ungroup, Subtotal, Show/Hide Detail | partial | `core/outline.rs`, `app/outline.rs`, `app/dialogs/subtotal.rs` | Levels saved to .xlsx and under undo; no outline bar with +/- beside the headings, levels are shown from the ribbon |
 | Goal Seek, Scenario Manager, Data Table | missing | | |
 | Consolidate, Forecast, Power Query | missing | | |
 
@@ -164,5 +164,5 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | State | Rows |
 | --- | --- |
 | done | 77 |
-| partial | 8 |
-| missing | 15 |
+| partial | 9 |
+| missing | 14 |
