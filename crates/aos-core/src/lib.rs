@@ -67,6 +67,7 @@ mod style;
 pub mod table;
 pub mod templates;
 mod value;
+pub mod whatif;
 
 pub use addr::{CellRef, MAX_COLS, MAX_ROWS, Range, col_index, col_name};
 pub use book::{Book, BookParts, CalcOptions, CellView, Clear, Clip, DefinedName, FindOptions, SheetMeta};

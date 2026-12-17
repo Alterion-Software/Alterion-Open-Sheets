@@ -972,7 +972,7 @@ fn data_tab(k: &Kit, cx: &mut App) -> Vec<AnyElement> {
     sort_filter.extend(slot(Slot::DataSortFilter, k, cx));
     let mut groups = vec![k.group("Sort & Filter", sort_filter)];
     groups.extend(slot_group("Data Tools", Slot::DataTools, k, cx));
-    groups.push(crate::outline::ribbon(k, cx));
+    groups.extend(crate::outline::ribbon(k, cx));
     groups
 }
 

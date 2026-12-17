@@ -14,6 +14,7 @@
 
 pub mod chart;
 pub mod formatcells;
+pub mod goalseek;
 pub mod gotospecial;
 pub mod names;
 pub mod notes;
@@ -94,7 +95,7 @@ pub trait Panel: Any {
 pub type Builder = fn(usize, &mut DialogHost, &mut Window, &mut Context<'_, DialogHost>) -> Box<dyn Panel>;
 
 /// Every dialog that lives in its own file, by key. One line per file.
-const PANELS: [(&str, Builder); 13] = [
+const PANELS: [(&str, Builder); 14] = [
     (rules::KEY, rules::build),         // WP1
     (sort::KEY, sort::build),           // WP2
     (chart::KEY, chart::build),         // WP3
@@ -108,6 +109,7 @@ const PANELS: [(&str, Builder); 13] = [
     (formatcells::KEY, formatcells::build),
     (gotospecial::KEY, gotospecial::build),
     (subtotal::KEY, subtotal::build),
+    (goalseek::KEY, goalseek::build),
 ];
 
 /// A callback for a control inside a panel (a select's choice, a tick box)

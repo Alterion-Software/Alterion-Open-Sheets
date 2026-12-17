@@ -1,5 +1,5 @@
 //! Data > Outline: Group, Ungroup, Subtotal, Show Detail, Hide Detail and
-//! the level buttons. The model is `aos_core::outline`; Subtotal's dialog is
+//! the level buttons, with What-If Analysis beside them. The model is `aos_core::outline`; Subtotal's dialog is
 //! `dialogs/subtotal.rs`.
 
 use aos_core::protect::Act;
@@ -50,8 +50,8 @@ pub fn detail(s: &mut AppState, show: bool) {
     }
 }
 
-/// The Outline group of the Data tab.
-pub fn ribbon(k: &Kit, cx: &App) -> AnyElement {
+/// The Forecast and Outline groups of the Data tab.
+pub fn ribbon(k: &Kit, cx: &App) -> Vec<AnyElement> {
     let depth = {
         let s = k.host.state.read(cx);
         s.book.outline_depth(s.sheet, true)
@@ -66,7 +66,15 @@ pub fn ribbon(k: &Kit, cx: &App) -> AnyElement {
         (1..=depth.max(1) + 1).map(|l| MenuOption::new("level", &format!("Show Level {l}"), &l.to_string())).collect();
     levels.push(MenuOption::separator());
     levels.push(MenuOption::new("trash", "Clear Outline", "clear"));
-    k.group("Outline", vec![
+    let what_if = k.menu(
+        ("data-what-if", "compare"),
+        "What-If Analysis",
+        LARGE,
+        vec![MenuOption::new("compare", "Goal Seek...", "seek")],
+        |shared, _, _, cx| shared.state.edit(cx, |s| s.dialog = Some(Dialog::Panel { key: crate::dialogs::goalseek::KEY, arg: 0 })),
+        cx,
+    );
+    let outline = k.group("Outline", vec![
         k.menu(("data-group", "outline"), "Group", LARGE, lines("Group"), |shared, value, _, cx| {
             shared.state.edit(cx, |s| group(s, value == "rows"));
         }, cx),
@@ -94,5 +102,6 @@ pub fn ribbon(k: &Kit, cx: &App) -> AnyElement {
                 });
             }, cx),
         ]),
-    ])
+    ]);
+    vec![k.group("Forecast", vec![what_if]), outline]
 }
