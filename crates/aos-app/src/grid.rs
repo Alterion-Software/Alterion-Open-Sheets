@@ -836,6 +836,38 @@ fn shape(
     window.text_system().shape_line(SharedString::from(text.to_string()), font_px(style, scale), &[run], None)
 }
 
+/// A cell's text in its rich runs, each in its own font and colour over the
+/// cell's style, at the cell's size.
+fn shape_rich(
+    rich: &aos_core::rich::RichText,
+    style: &aos_core::Style,
+    default_font: &str,
+    colour: Hsla,
+    scale: f32,
+    window: &mut Window,
+) -> gpui::ShapedLine {
+    let mut text = String::new();
+    let mut runs = Vec::with_capacity(rich.runs.len());
+    for run in &rich.runs {
+        if run.text.is_empty() {
+            continue;
+        }
+        let own = run.font.as_ref().map(|f| f.over(style));
+        let st = own.as_ref().unwrap_or(style);
+        let ink = own.as_ref().and_then(|o| o.color).map(rgb).unwrap_or(colour);
+        text.push_str(&run.text);
+        runs.push(TextRun {
+            len: run.text.len(),
+            font: font_of(st, default_font),
+            color: ink,
+            background_color: None,
+            underline: st.underline.then_some(UnderlineStyle { thickness: px(1.0), color: Some(ink), wavy: false }),
+            strikethrough: st.strike.then_some(StrikethroughStyle { thickness: px(1.0), color: Some(ink) }),
+        });
+    }
+    window.text_system().shape_line(SharedString::from(text), font_px(style, scale), &runs, None)
+}
+
 pub fn rgb(colour: u32) -> Hsla {
     gpui::rgb(colour).into()
 }
@@ -1239,7 +1271,16 @@ fn paint_sheet(
                         continue;
                     }
 
-                    let mut shaped = shape(&text, style, s.book.default_font(), colour, scale, window);
+                    // Runs of their own fonts and colours, while the text is
+                    // still the one they were made for.
+                    let rich = stored
+                        .rich
+                        .as_deref()
+                        .filter(|r| !picture.show_formulas && !decor.changes_font() && r.matches(&text));
+                    let mut shaped = match rich {
+                        Some(r) => shape_rich(r, style, s.book.default_font(), colour, scale, window),
+                        None => shape(&text, style, s.book.default_font(), colour, scale, window),
+                    };
                     let mut lw = f32::from(shaped.width());
                     // A number that does not fit shows as hashes, never cut
                     // short: a cut off number is a different number.

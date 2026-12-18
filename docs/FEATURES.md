@@ -158,7 +158,7 @@ Paths are relative to `crates/`. `app/` is `aos-app/src/`, `core/` is
 | Undo and redo | done | `core/book.rs` | |
 | Status bar aggregates | done | `app/workspace.rs` | |
 | Context menus | done | `app/contextmenu.rs` | |
-| In-cell rich text | partial | `core/rich.rs` | Read and written; not painted or edited |
+| In-cell rich text | partial | `core/rich.rs`, `app/grid.rs` (`shape_rich`) | Read, written and painted (font, bold, italic, colour, underline per run); runs cannot be edited, typing replaces them |
 
 ## Counts
 
