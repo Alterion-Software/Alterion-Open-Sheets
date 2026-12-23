@@ -14,6 +14,11 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
+# The shared app shell the application is built on, which also holds the
+# patched copies of gpui the workspace builds against. It sits beside this
+# repository, as Cargo.toml expects.
+shell="${ALTERION_SHELL_DIR:-$root/../alterion-open-app-shell}"
+[ -f "$shell/Cargo.toml" ] || { echo "alterion-open-app-shell not found at $shell (set ALTERION_SHELL_DIR)" >&2; exit 1; }
 target="x86_64-pc-windows-gnu"
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 [ -n "$version" ] || { echo "could not read version from Cargo.toml" >&2; exit 1; }
@@ -45,6 +50,11 @@ step "Building aos-app and aos-launcher $version for $target"
 cd "$root"
 # Both, from the one workspace, so the splash always matches the application
 # it starts. The launcher finds the application beside itself.
+#
+# gpui's Direct3D renderer compiles its shaders with fxc.exe in a release
+# build, and fxc only runs on Windows. Where there is none (a Linux box without
+# it, the release workflow) GPUI_SHADERS_DIR names a directory of shaders
+# already compiled on Windows, and gpui's build script takes them from there.
 cargo build --release --target "$target" --package aos-app --package aos-launcher
 
 step "Staging"

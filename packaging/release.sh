@@ -12,6 +12,11 @@
 # uploaded. It lands after the release exists, so a checksum file written
 # during --publish is missing exactly the artefact people most need to verify.
 #
+# Pushing the tag also starts .github/workflows/release.yml on GitHub, which
+# builds every platform, the macOS image included, and leaves the files on a
+# draft release there. See "Releases" in packaging/README.md for how the two
+# routes fit together.
+#
 # Everything sensitive or not yet known comes from the environment and is never
 # read from or written to a file:
 #
@@ -99,7 +104,7 @@ for arg in "$@"; do
     --publish)  do_publish=1 ;;
     --all)      do_build=1; do_tag=1; do_publish=1 ;;
     --manifest) do_manifest=1 ;;
-    -h|--help)  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          die "unknown option: $arg" ;;
   esac
 done
@@ -124,19 +129,12 @@ if [ "$do_build" = 1 ]; then
   rm -rf "$dist"
   mkdir -p "$dist"
 
-  step "Linux binary"
-  # The application and the launcher the menu entry starts, both from the one
-  # workspace, so the splash always matches the application it starts. The
-  # tarball also carries the desktop files, so install.sh works on its own.
-  cargo build --release -p aos-app -p aos-launcher --manifest-path "$root/Cargo.toml"
-  linux="$dist/$name-$version-x86_64-linux.tar.gz"
-  tar -czf "$linux" \
-      -C "$root/target/release" "$name" alterion-sheets-launcher \
-      -C "$root/packaging/linux" "$name.desktop" \
-                                 "$name.svg" \
-                                 "$name.xml" \
-                                 alterion-sheets-document.svg
-  echo "  $linux"
+  step "Linux packages"
+  # The same script the release workflow runs, so a tarball cut here and one
+  # cut on GitHub are laid out identically: the two binaries and the desktop
+  # files, flat, which is what install.sh and the updater unpack. The .deb,
+  # .rpm and .AppImage come too when nfpm and appimagetool are installed.
+  "$root/packaging/linux/package.sh" --out "$dist"
 
   step "Windows installer"
   # Cross-builds from Linux, so it runs here. If the toolchain is missing, say

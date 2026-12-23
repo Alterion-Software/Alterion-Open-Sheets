@@ -1,0 +1,54 @@
+# The .deb and the .rpm (nfpm: https://nfpm.goreleaser.com). package.sh stages
+# the tree, puts its path where ${STAGE} is (nfpm does not expand environment
+# variables in `src`) and exports VERSION and NFPM_ARCH.
+name: alterion-open-sheets
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+# semver: 0.1.0-alpha becomes 0.1.0~alpha, so a pre-release sorts before the
+# release it leads up to
+version_schema: semver
+release: 1
+section: misc
+priority: optional
+maintainer: Alterion Software
+vendor: Alterion Software
+homepage: https://github.com/Alterion-Software/Alterion-Open-Sheets
+license: Apache-2.0
+description: |-
+  Spreadsheet that works in Excel's own files.
+  Opens and saves .xlsx workbooks, opens .xls, and opens and saves .ods,
+  .csv and .tsv.
+
+# What the binaries link (ldd): glibc, libgcc_s, fontconfig, xcb, xkbcommon
+# and xkbcommon-x11. Wayland and the GPU (Vulkan, through the loader) are
+# opened at run time rather than linked, so they are recommended here, not
+# required: an X11 session without Vulkan drivers still has to install.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.35)
+      - libgcc-s1
+      - libfontconfig1
+      - libxcb1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+    recommends:
+      - libwayland-client0
+      - libvulkan1
+      - mesa-vulkan-drivers
+      - xdg-desktop-portal
+  rpm:
+    depends:
+      - fontconfig
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+    recommends:
+      - libwayland-client
+      - vulkan-loader
+
+contents:
+  - src: ${STAGE}/usr/
+    dst: /usr/
+    type: tree

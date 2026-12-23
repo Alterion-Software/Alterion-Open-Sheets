@@ -22,6 +22,11 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
+# The shared app shell the application is built on, which also holds the
+# patched copies of gpui the workspace builds against. It sits beside this
+# repository, as Cargo.toml expects.
+shell="${ALTERION_SHELL_DIR:-$root/../alterion-open-app-shell}"
+[ -f "$shell/Cargo.toml" ] || { echo "alterion-open-app-shell not found at $shell (set ALTERION_SHELL_DIR)" >&2; exit 1; }
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 [ -n "$version" ] || { echo "could not read version from Cargo.toml" >&2; exit 1; }
 # CFBundleVersion has to be numeric, so a pre-release suffix is dropped from it
@@ -139,8 +144,15 @@ make_icns "$doc_src" DocumentIcon
 step "Signing"
 if [ -n "${SIGN_ID:-}" ]; then
   # The hardened runtime is what notarisation requires. Nothing in the bundle
-  # needs an entitlement beyond it.
-  codesign --force --deep --options runtime --timestamp \
+  # needs an entitlement beyond it. Inside out: every executable in
+  # Contents/MacOS gets its own signature with a timestamp, since the notary
+  # rejects ones that `--deep` alone covered, then the bundle is sealed over
+  # them.
+  for exe in "$app/Contents/MacOS/"*; do
+    [ -f "$exe" ] && [ -x "$exe" ] || continue
+    codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$exe"
+  done
+  codesign --force --options runtime --timestamp \
     --sign "$SIGN_ID" "$app"
   codesign --verify --strict --verbose=2 "$app" 2>&1 | sed 's/^/  /'
   echo "  signed as $SIGN_ID"
@@ -169,7 +181,18 @@ step "Notarising"
 if [ -n "${NOTARY_PROFILE:-}" ] && [ -n "${SIGN_ID:-}" ]; then
   # Apple staples its verdict onto the image so Gatekeeper can check it
   # without going online.
-  xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait
+  # NOTARY_KEYCHAIN names the keychain holding the profile when it is not the
+  # login one (the release workflow keeps it in a throwaway keychain).
+  out="$(xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" \
+    ${NOTARY_KEYCHAIN:+--keychain "$NOTARY_KEYCHAIN"} --wait 2>&1)" || true
+  printf '%s\n' "$out" | sed 's/^/  /'
+  if ! printf '%s\n' "$out" | grep -q "status: Accepted"; then
+    # The log says which binary or signature Apple refused.
+    id="$(printf '%s\n' "$out" | sed -n 's/^ *id: //p' | head -1)"
+    [ -n "$id" ] && xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" \
+      ${NOTARY_KEYCHAIN:+--keychain "$NOTARY_KEYCHAIN"} || true
+    die "notarisation was not accepted"
+  fi
   xcrun stapler staple "$dmg"
   echo "  notarised and stapled"
 elif [ -n "${SIGN_ID:-}" ]; then
