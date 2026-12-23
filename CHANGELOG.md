@@ -4,7 +4,7 @@ Notable changes, newest first. Dates are the day a version was tagged.
 
 ## 0.1.0-alpha
 
-Unreleased. The first of Alterion Open Sheets. Nothing here has been released
+2026-12-23. The first of Alterion Open Sheets. Nothing here has been released
 before, so this section is what exists rather than what changed.
 
 **A spreadsheet that works with Excel's files.** Workbooks open from and save

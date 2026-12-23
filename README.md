@@ -13,7 +13,8 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange?style=flat&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![GPUI](https://img.shields.io/badge/UI-GPUI-blueviolet?style=flat)](https://www.gpui.rs/)
-[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey)](#packaging)
+[![Release](https://img.shields.io/github/v/release/Alterion-Software/Alterion-Open-Sheets?include_prereleases&sort=semver&label=release)](https://github.com/Alterion-Software/Alterion-Open-Sheets/releases/latest)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey)](#download)
 [![Status](https://img.shields.io/badge/status-0.1.0--alpha-cyan)](#not-implemented)
 
 _A free spreadsheet. A real formula engine behind an Excel style ribbon, reading and writing Excel's own files._
@@ -138,6 +139,24 @@ columns are inserted, deleted or moved.
 Delimited text is typed field by field the way Excel does when it opens one.
 OpenDocument formulas are converted between OpenFormula and Excel's syntax.
 
+## Download
+
+Every release on the [releases page](https://github.com/Alterion-Software/Alterion-Open-Sheets/releases/latest)
+carries a build for each platform, with a `SHA256SUMS` file to check them
+against:
+
+| Platform | File |
+| --- | --- |
+| Linux, any distribution | `alterion-open-sheets-<version>-x86_64-linux.tar.gz`, or the `.AppImage` |
+| Debian, Ubuntu | `alterion-open-sheets-<version>-x86_64-linux.deb` |
+| Fedora, openSUSE | `alterion-open-sheets-<version>-x86_64-linux.rpm` |
+| Older Linux (glibc 2.35, Ubuntu 22.04) | the same files, named `...-x86_64-linux-compat.*` |
+| Windows x64 | `AlterionOpenSheets-<version>-setup.exe` |
+| macOS, Apple silicon and Intel | `AlterionOpenSheets-<version>.dmg` |
+
+The macOS disk image is not notarised yet, so the first launch needs a right
+click on the app and Open, once.
+
 ## Building
 
 Open Sheets builds against one sibling repository, checked out next to it:
@@ -197,8 +216,8 @@ the macOS disk image.
 Honest list, kept current. Feature by feature status is in
 [docs/FEATURES.md](docs/FEATURES.md).
 
-**No release yet.** 0.1.0-alpha has not been tagged, so `install.sh` without
-`--build` has nothing to download.
+**Release files are not signed yet.** The checksums are published, but there
+is no signature beside them, and the macOS disk image is not notarised.
 
 **Pictures, shapes and sparklines** in a file are kept on a round trip, but
 they are not shown.

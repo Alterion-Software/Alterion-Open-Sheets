@@ -22,10 +22,8 @@ launcher="alterion-sheets-launcher"
 pretty="Alterion Open Sheets"
 docicon_name="alterion-sheets-document"
 
-# Releases live in GitLab's generic package registry. The project is named by
-# its URL-encoded path, which the API accepts in place of the numeric id, so a
-# download needs no token and no id.
-gitlab_project="alterion-software%2Falterion-open-sheets"
+# Releases are published on GitHub, where the release workflow leaves them.
+repo="Alterion-Software/Alterion-Open-Sheets"
 
 mode=user
 action=install
@@ -178,8 +176,8 @@ else
 
   # The name has to match what packaging/release.sh publishes, exactly: a
   # versioned tarball carrying both binaries and the desktop files together.
-  archive="$name-$version-x86_64-linux.tar.gz"
-  base="https://gitlab.com/api/v4/projects/$gitlab_project/packages/generic/$name/$version"
+  archive="$name-${version#v}-x86_64-linux.tar.gz"
+  base="https://github.com/$repo/releases/download/v${version#v}"
 
   fetch() {
     if command -v curl >/dev/null; then
@@ -197,7 +195,7 @@ else
 
   # Verify before unpacking, not after. SHA256SUMS is published beside the
   # artefacts; this proves the download matches what was published. It does
-  # not prove who published it, which is what HTTPS to gitlab.com is for.
+  # not prove who published it, which is what HTTPS to github.com is for.
   step "Verifying the download"
   if fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null && [ -s "$tmp/SHA256SUMS" ]; then
     if command -v sha256sum >/dev/null; then
