@@ -751,10 +751,6 @@ impl DialogHost {
         }
     }
 
-    // ------------------------------------------------------ Format Cells
-
-    /// Format Cells, Number tab: the categories Excel lists, the code they
-    /// stand for, and the active cell as it would look.
     // ------------------------------------------------------- Define Name
 
     fn define_name(&mut self, form: &mut Form, cx: &mut Context<Self>) -> Shape {

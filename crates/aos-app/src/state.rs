@@ -1764,11 +1764,6 @@ impl AppState {
         self.note(format!("Sorted {}", range.a1()));
     }
 
-    pub fn sort_by(&mut self, range: Range, col: u32, ascending: bool, header: bool) {
-        let sheet = self.sheet;
-        self.apply(|book| book.sort(sheet, range, &[(col, ascending)], header));
-    }
-
     pub fn toggle_filter(&mut self) {
         if !self.allowed(Act::Never) {
             return;
